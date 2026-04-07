@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useRef } from "react";
+import React, { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { useRouter } from "next/navigation";
+import { isKeyboardEventFromEditableField } from "@/lib/keyboard-target";
 
 const IMEI_REGEX = /^[0-9]{15}$/;
 
@@ -147,10 +148,11 @@ export default function GlobalSearch({
     };
   }, [query, fetchResults, minChars, debounceMs]);
 
-  const flatResults: { type: string; href: string; label: string; sublabel?: string }[] = [];
-  if (results) {
+  const flatResults = useMemo((): { type: string; href: string; label: string; sublabel?: string }[] => {
+    const out: { type: string; href: string; label: string; sublabel?: string }[] = [];
+    if (!results) return out;
     results.imei.forEach((r) =>
-      flatResults.push({
+      out.push({
         type: "IMEI",
         href: `/inventory?imei=${encodeURIComponent(r.imei ?? "")}`,
         label: `${r.imei ?? ""} — ${r.product}`,
@@ -158,7 +160,7 @@ export default function GlobalSearch({
       })
     );
     (results.usedPhones ?? []).forEach((r) =>
-      flatResults.push({
+      out.push({
         type: "Used",
         href: `/used-phones?imei=${encodeURIComponent(r.imei)}`,
         label: `${r.imei} — ${r.product}`,
@@ -166,7 +168,7 @@ export default function GlobalSearch({
       })
     );
     results.invoices.forEach((r) =>
-      flatResults.push({
+      out.push({
         type: "Invoice",
         href: `/sales/${r.id}`,
         label: `${r.invoiceNo} — ${r.customer}`,
@@ -174,7 +176,7 @@ export default function GlobalSearch({
       })
     );
     results.customers.forEach((r) =>
-      flatResults.push({
+      out.push({
         type: "Customer",
         href: `/customers/${r.id}/ledger`,
         label: `${r.name}${r.phone ? ` — ${r.phone}` : ""}`,
@@ -182,7 +184,7 @@ export default function GlobalSearch({
       })
     );
     results.dealers.forEach((r) =>
-      flatResults.push({
+      out.push({
         type: "Dealer",
         href: `/dealers/${r.id}/ledger`,
         label: `${r.name}${r.shopName ? ` (${r.shopName})` : ""}`,
@@ -190,7 +192,7 @@ export default function GlobalSearch({
       })
     );
     results.products.forEach((r) =>
-      flatResults.push({
+      out.push({
         type: "Product",
         href: `/products/${r.id}/variants`,
         label: r.name,
@@ -198,20 +200,34 @@ export default function GlobalSearch({
       })
     );
     results.suppliers.forEach((r) =>
-      flatResults.push({
+      out.push({
         type: "Supplier",
         href: `/suppliers/${r.id}`,
         label: r.name,
       })
     );
-  }
+    return out;
+  }, [results]);
 
   const handleSelect = useCallback(
     (href: string) => {
       onClose();
       setQuery("");
       setResults(null);
-      router.push(href);
+      const h = href.trim();
+      if (h.startsWith("http://") || h.startsWith("https://")) {
+        try {
+          const u = new URL(h);
+          if (typeof window !== "undefined" && u.origin === window.location.origin) {
+            router.push(`${u.pathname}${u.search}${u.hash}`);
+            return;
+          }
+        } catch {
+          return;
+        }
+        return;
+      }
+      router.push(h.startsWith("/") ? h : `/${h}`);
     },
     [onClose, router]
   );
@@ -257,6 +273,14 @@ export default function GlobalSearch({
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (!isOpen) return;
+      const t = e.target;
+      if (
+        isKeyboardEventFromEditableField(e) &&
+        t instanceof HTMLElement &&
+        !t.closest("[data-global-search]")
+      ) {
+        return;
+      }
       if (e.key === "Escape") {
         e.preventDefault();
         onClose();

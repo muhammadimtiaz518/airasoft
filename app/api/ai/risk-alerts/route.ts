@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireShopId } from "@/lib/shop-context";
 
+export const dynamic = "force-dynamic";
+
 const LOW_PROFIT_THRESHOLD = 500;
 const LOW_MARGIN_THRESHOLD = 0.05;
 

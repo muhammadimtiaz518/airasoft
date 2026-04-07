@@ -4,6 +4,8 @@ import { requireShopId } from "@/lib/shop-context";
 import { isOwnerOrManager } from "@/lib/staff-permissions";
 import { getPayloadFromRequest } from "@/lib/auth";
 
+export const dynamic = "force-dynamic";
+
 /**
  * POST /api/lucky-draw/draw
  * Select a random winner from the token pool. Removes token from pool.

@@ -2,19 +2,24 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireShopId } from "@/lib/shop-context";
 import { getPlanFeatures } from "@/lib/shop-plan";
-import { requireFeature } from "@/lib/shop-features";
+import { isFeatureEnabled } from "@/lib/shop-features";
+
+export const dynamic = "force-dynamic";
 
 /**
  * GET /api/cloud/status
  * Check cloud sync connectivity. Returns: online | offline
  * Modes: LOCAL_ONLY (no sync), LOCAL_CLOUD_BACKUP (sync enabled)
  * Cloud enabled is inherited from plan (cloudBackup) when not set in settings.
+ * When CLOUD_BACKUP feature is disabled, returns 200 with status "offline" and reason "feature_disabled" (no 403).
  */
 export async function GET(request: NextRequest) {
   try {
     const shopId = await requireShopId(request);
-    const featureErr = await requireFeature(shopId, "CLOUD_BACKUP");
-    if (featureErr) return featureErr;
+    const cloudFeatureEnabled = await isFeatureEnabled(shopId, "CLOUD_BACKUP");
+    if (!cloudFeatureEnabled) {
+      return NextResponse.json({ status: "offline", reason: "feature_disabled", mode: "LOCAL_ONLY" });
+    }
 
     const [features, backup, planFeatures] = await Promise.all([
       prisma.systemSettings.findUnique({

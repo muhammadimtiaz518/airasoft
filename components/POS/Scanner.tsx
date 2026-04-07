@@ -16,7 +16,7 @@ type Props = {
   loading?: boolean;
   customerType?: "walk-in" | "dealer";
   /** Ref to focus input after add (for auto-focus) */
-  inputRef?: React.RefObject<HTMLInputElement | null>;
+  inputRef?: React.RefObject<HTMLInputElement>;
 };
 
 export function Scanner({
@@ -139,7 +139,7 @@ export function Scanner({
               onClick={() => handleSelect(r)}
               className="w-full px-4 py-3 text-left hover:bg-slate-50 border-b border-slate-100 last:border-0 flex items-center justify-between"
             >
-              <span className="text-sm text-slate-800">{r.label ?? r.item.productName ?? r.item.name}</span>
+              <span className="text-sm text-slate-800">{String(r.label ?? r.item.productName ?? r.item.name ?? "")}</span>
               {r.item.price != null && (
                 <span className="text-sm font-medium text-slate-600">
                   Rs {(r.item.price as number).toLocaleString()}

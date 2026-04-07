@@ -5,6 +5,8 @@ import { getPayloadFromRequest } from "@/lib/auth";
 import { isOwnerOrManager } from "@/lib/staff-permissions";
 import { getStaffControls } from "@/lib/staff-controls";
 
+export const dynamic = "force-dynamic";
+
 const PENALTY_REASONS = [
   "LATE_ARRIVAL",
   "INVENTORY_MISTAKE",

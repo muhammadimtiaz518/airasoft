@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { runAIBrain } from "@/lib/ai-brain";
 
+export const dynamic = "force-dynamic";
+
 /**
  * AI Brain Cron - Run every 6 hours
  * Call with: GET /api/ai/run?secret=YOUR_CRON_SECRET
@@ -68,7 +70,7 @@ export async function GET(request: NextRequest) {
 }
 
 async function createAIDraftPurchase(
-  prisma: import("@/app/generated/prisma/client").PrismaClient,
+  prisma: typeof import("@/lib/prisma").prisma,
   shopId: number,
   reorder: { variantId: number; variantName: string; suggestedReorder: number; productId: number; estimatedCost: number }
 ): Promise<boolean> {
@@ -134,7 +136,7 @@ async function createAIDraftPurchase(
 }
 
 async function sendDealerReminder(
-  prisma: import("@/app/generated/prisma/client").PrismaClient,
+  prisma: typeof import("@/lib/prisma").prisma,
   shopId: number,
   dealer: { dealerId: number; dealerName: string; shopName: string | null; phone: string | null; outstandingAmount: number }
 ): Promise<boolean> {

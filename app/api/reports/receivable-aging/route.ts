@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireShopId } from "@/lib/shop-context";
 
+export const dynamic = "force-dynamic";
+
 function getAgingBucket(days: number): string {
   if (days <= 30) return "0-30 days";
   if (days <= 60) return "31-60 days";

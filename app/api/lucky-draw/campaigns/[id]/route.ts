@@ -4,6 +4,8 @@ import { requireShopId } from "@/lib/shop-context";
 import { isOwnerOrManager } from "@/lib/staff-permissions";
 import { getPayloadFromRequest } from "@/lib/auth";
 
+export const dynamic = "force-dynamic";
+
 export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }

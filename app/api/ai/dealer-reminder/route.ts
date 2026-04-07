@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireShopId } from "@/lib/shop-context";
 
+export const dynamic = "force-dynamic";
+
 /**
  * Send dealer reminder and log activity
  * POST /api/ai/dealer-reminder

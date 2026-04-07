@@ -8,6 +8,8 @@ export type StaffSettings = {
   allowStaffDailyAllowance: boolean;
   allowStaffCashDrawer: boolean;
   allowStaffTaskAssignment: boolean;
+  /** Staff can see / complete assigned tasks (mobile). */
+  allowStaffTaskAccess: boolean;
   allowStaffLeaveRequests: boolean;
   allowStaffStockAudit: boolean;
 };
@@ -20,6 +22,7 @@ const DEFAULTS: StaffSettings = {
   allowStaffDailyAllowance: false,
   allowStaffCashDrawer: false,
   allowStaffTaskAssignment: false,
+  allowStaffTaskAccess: false,
   allowStaffLeaveRequests: false,
   allowStaffStockAudit: false,
 };

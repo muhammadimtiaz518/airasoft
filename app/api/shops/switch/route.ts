@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { getPayloadFromRequest } from "@/lib/auth";
 import { CURRENT_SHOP_COOKIE } from "@/lib/auth";
 
+export const dynamic = "force-dynamic";
+
 /** POST - Switch current shop (owner only). Sets cookie for subsequent requests. */
 export async function POST(request: NextRequest) {
   try {
@@ -11,7 +13,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const canSwitch = ["OWNER", "SUPER_ADMIN", "SHOP_ADMIN"].includes(payload.role);
+    const canSwitch = ["OWNER", "SHOP_ADMIN"].includes(payload.role);
     if (!canSwitch) {
       return NextResponse.json({ error: "Only owners can switch shops" }, { status: 403 });
     }
@@ -31,7 +33,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Shop not found" }, { status: 404 });
     }
 
-    if (payload.role !== "SUPER_ADMIN" && payload.role !== "SHOP_ADMIN") {
+    if (payload.role !== "SHOP_ADMIN") {
       if (shop.ownerId !== payload.userId) {
         return NextResponse.json({ error: "You do not own this shop" }, { status: 403 });
       }

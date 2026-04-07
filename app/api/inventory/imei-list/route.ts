@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireShopId } from "@/lib/shop-context";
 
+export const dynamic = "force-dynamic";
+
 /**
  * GET /api/inventory/imei-list?model=MODEL or ?variantId=ID
  * Returns IN_STOCK IMEIs for a model/variant for stock audit verification.

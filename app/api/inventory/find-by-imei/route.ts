@@ -5,6 +5,8 @@ import { getStaffSettings } from "@/lib/staff-settings";
 import { getPayloadFromRequest } from "@/lib/auth";
 import { isOwner } from "@/lib/staff-security";
 
+export const dynamic = "force-dynamic";
+
 const IMEI_REGEX = /^[0-9]{15}$/;
 
 export async function GET(request: NextRequest) {

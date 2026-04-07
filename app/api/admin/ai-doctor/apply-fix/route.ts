@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireSuperAdmin } from "@/lib/admin-context";
 
+export const dynamic = "force-dynamic";
+
 /**
  * POST /api/admin/ai-doctor/apply-fix
  * Admin-approved fix execution. AI cannot modify system directly; this runs only after admin approval.

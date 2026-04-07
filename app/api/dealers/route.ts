@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { requireShopId } from "@/lib/shop-context";
 import { requireFeature } from "@/lib/shop-features";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(request: NextRequest) {
   try {
     const shopId = await requireShopId(request);

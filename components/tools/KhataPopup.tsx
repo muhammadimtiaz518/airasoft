@@ -1,6 +1,15 @@
+/*
+ * Airasoft Khata System
+ * Status: LOCKED MODULE
+ * Version: v1.0
+ *
+ * This module is finalized and should not be modified unless fixing bugs.
+ * Do not change database schema or core logic without version upgrade.
+ */
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
+import Link from "next/link";
 
 const TX_LABEL: Record<string, string> = {
   credit: "Credit",
@@ -35,9 +44,13 @@ function formatCurrency(n: number): string {
     : "0.00";
 }
 
-type Props = { onClose: () => void };
+type Props = {
+  onClose: () => void;
+  /** When true, render as full-page content (no overlay); header shows Back instead of close */
+  embedded?: boolean;
+};
 
-export function KhataPopup({ onClose }: Props) {
+export function KhataPopup({ onClose, embedded }: Props) {
   const [customers, setCustomers] = useState<KhataCustomer[]>([]);
   const [selected, setSelected] = useState<KhataCustomer | null>(null);
   const [search, setSearch] = useState("");
@@ -276,19 +289,27 @@ export function KhataPopup({ onClose }: Props) {
     printStatement();
   };
 
-  return (
-    <div className="fixed inset-0 z-[9998] flex items-center justify-center p-2 sm:p-4">
-      <div className="absolute inset-0 bg-black/50" onClick={onClose} aria-hidden />
-      <div
-        className="relative w-full max-w-7xl max-h-[95vh] rounded-2xl border border-slate-200 bg-white shadow-2xl flex flex-col overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 bg-slate-50 shrink-0">
-          <h2 className="text-xl font-bold text-slate-900">Digital Khata Pro</h2>
+  const wrapperClassName = embedded
+    ? "w-full max-w-7xl mx-auto rounded-2xl border border-slate-200 bg-white shadow-xl flex flex-col overflow-hidden min-h-0"
+    : "relative w-full max-w-7xl max-h-[95vh] rounded-2xl border border-slate-200 bg-white shadow-2xl flex flex-col overflow-hidden";
+
+  const panelContent = (
+    <div
+      className={wrapperClassName}
+      onClick={embedded ? undefined : (e) => e.stopPropagation()}
+    >
+      <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 bg-slate-50 shrink-0">
+        <h2 className="text-xl font-bold text-slate-900">Digital Khata Pro</h2>
+        {embedded ? (
+          <Link href="/dashboard" className="text-sm font-medium text-slate-600 hover:text-slate-900 flex items-center gap-1">
+            ← Back to dashboard
+          </Link>
+        ) : (
           <button type="button" onClick={onClose} className="p-2 text-slate-500 hover:text-slate-700">
             ✕
           </button>
-        </div>
+        )}
+      </div>
 
         {error && (
           <div className="mx-4 mt-2 p-2 rounded-lg bg-rose-50 text-rose-700 text-sm shrink-0">{error}</div>
@@ -637,7 +658,6 @@ export function KhataPopup({ onClose }: Props) {
             )}
           </div>
         </div>
-      </div>
 
       {/* Add Customer Modal */}
       {showAddCustomer && (
@@ -725,6 +745,13 @@ export function KhataPopup({ onClose }: Props) {
           </div>
         </div>
       )}
+    </div>
+  );
+
+  return embedded ? panelContent : (
+    <div className="fixed inset-0 z-[9998] flex items-center justify-center p-2 sm:p-4">
+      <div className="absolute inset-0 bg-black/50" onClick={onClose} aria-hidden />
+      {panelContent}
     </div>
   );
 }

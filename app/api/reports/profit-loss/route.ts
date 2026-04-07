@@ -4,6 +4,8 @@ import { requireShopId } from "@/lib/shop-context";
 
 // GET /api/reports/profit-loss?from=YYYY-MM-DD&to=YYYY-MM-DD
 // Uses JournalLines from INCOME and EXPENSE accounts
+export const dynamic = "force-dynamic";
+
 export async function GET(req: NextRequest) {
   try {
     const shopId = await requireShopId(req);

@@ -1,9 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireShopId } from "@/lib/shop-context";
-import { getStaffSettings } from "@/lib/staff-settings";
 import { getPayloadFromRequest } from "@/lib/auth";
-import { isOwner } from "@/lib/staff-security";
+import {
+  requirePosAccess,
+  resolveStaffFeaturePermissionsForUserId,
+} from "@/lib/staff-feature-permissions";
+import { assertStaffUiPermission, staffMayViewCostPrice } from "@/lib/staff-ui-permissions";
+
+export const dynamic = "force-dynamic";
 
 /**
  * GET /api/pos/grid?customerType=WALK_IN
@@ -12,10 +17,18 @@ import { isOwner } from "@/lib/staff-security";
 export async function GET(request: NextRequest) {
   try {
     const shopId = await requireShopId(request);
+    const posErr = await requirePosAccess(request, shopId);
+    if (posErr) return posErr;
+    const uiSellErr = await assertStaffUiPermission(request, shopId, "canSell");
+    if (uiSellErr) return uiSellErr;
     const payload = await getPayloadFromRequest(request);
-    const staffSettings = await getStaffSettings(shopId);
-    const hideCost = !isOwner(payload?.role);
-    const showSalePrice = isOwner(payload?.role) || staffSettings.allowStaffViewSalePrice;
+    const perms = payload
+      ? await resolveStaffFeaturePermissionsForUserId(payload.userId, shopId)
+      : null;
+    const priceView = perms?.priceView ?? false;
+    const mayViewCost = await staffMayViewCostPrice(request, shopId);
+    const hideCost = !mayViewCost;
+    const showSalePrice = priceView;
     const { searchParams } = new URL(request.url);
     const customerType = (searchParams.get("customerType") || "WALK_IN").toUpperCase();
 
@@ -87,7 +100,7 @@ export async function GET(request: NextRequest) {
     const accessories = accessoryProducts.map((p) => ({
       id: p.id,
       name: p.name,
-      salePrice: p.salePrice,
+      salePrice: showSalePrice ? p.salePrice : 0,
       purchasePrice: hideCost ? undefined : (p.purchasePrice ?? 0),
       stockQuantity: p.stockQuantity,
     }));
@@ -95,7 +108,7 @@ export async function GET(request: NextRequest) {
     const bundleList = bundles.map((b) => ({
       id: b.id,
       name: b.name,
-      bundlePrice: b.bundlePrice,
+      bundlePrice: showSalePrice ? b.bundlePrice : 0,
       items: b.items.map((i) => ({
         accessoryProductId: i.accessoryProductId,
         quantity: i.quantity,
@@ -108,8 +121,8 @@ export async function GET(request: NextRequest) {
       id: u.id,
       label: `${u.brand} ${u.model}`,
       imei1: u.imei1,
-      expectedSalePrice: u.expectedSalePrice,
-      purchasePrice: u.purchasePrice,
+      expectedSalePrice: showSalePrice ? u.expectedSalePrice : 0,
+      purchasePrice: hideCost ? undefined : u.purchasePrice,
     }));
 
     return NextResponse.json({

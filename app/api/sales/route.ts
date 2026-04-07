@@ -5,10 +5,31 @@ import { requireShopId, requireValidShopId } from "@/lib/shop-context";
 import { requireFeature } from "@/lib/shop-features";
 import { createLedgerEntry } from "@/lib/ledger-engine";
 import { logActivity } from "@/lib/activity-logger";
-import { getStaffSettings } from "@/lib/staff-settings";
+import {
+  assertStaffFeaturePermission,
+  requirePosAccess,
+} from "@/lib/staff-feature-permissions";
+import { assertStaffUiPermission } from "@/lib/staff-ui-permissions";
 import { getPayloadFromRequest } from "@/lib/auth";
 import { createKhataFromPosSale } from "@/lib/khata-pos";
 import { createLuckyTokenIfEligible } from "@/lib/lucky-draw";
+import { recordIMEIHistory } from "@/lib/imei-history";
+import { getShopPushControl } from "@/lib/shop-push-control";
+import { isStaff } from "@/lib/staff-mode";
+import { getApprovalSettings } from "@/lib/approval-settings";
+import { computeCatalogSubtotalForSnapshot } from "@/lib/approval-cart-catalog";
+import {
+  normalizeSaleSnapshot,
+  saleSnapshotFromApprovalMeta,
+  snapshotsEqual,
+} from "@/lib/approval-sale-snapshot";
+import {
+  getEffectiveStaffPosPermissions,
+  maxDiscountAmountForSubtotal,
+  posPermissionBypassRole,
+} from "@/lib/staff-pos-permissions";
+
+export const dynamic = "force-dynamic";
 
 const IMEI_REGEX = /^[0-9]{15}$/;
 
@@ -31,6 +52,15 @@ type SaleLineInput = {
 export async function GET(request: NextRequest) {
   try {
     const shopId = await requireShopId(request);
+    const listPayload = await getPayloadFromRequest(request);
+    if (listPayload && isStaff(listPayload.role)) {
+      return NextResponse.json(
+        { error: "Use GET /api/sales/history" },
+        { status: 403 }
+      );
+    }
+    const uiHistErr = await assertStaffUiPermission(request, shopId, "canViewHistory");
+    if (uiHistErr) return uiHistErr;
     const featureErr = await requireFeature(shopId, "POS");
     if (featureErr) return featureErr;
     const sales = await prisma.sale.findMany({
@@ -61,16 +91,22 @@ export async function POST(request: NextRequest) {
     const shopId = await requireValidShopId(request);
     const featureErr = await requireFeature(shopId, "POS");
     if (featureErr) return featureErr;
-    const payload = await getPayloadFromRequest(request);
-    if (payload && payload.role !== "OWNER" && payload.role !== "SUPER_ADMIN") {
-      const staffSettings = await getStaffSettings(shopId);
-      if (!staffSettings.allowStaffPosSale) {
-        return NextResponse.json(
-          { error: "Staff are not allowed to create sales. Enable in Settings → Staff Permissions." },
-          { status: 403 }
-        );
+    const posErr = await requirePosAccess(request, shopId);
+    if (posErr) return posErr;
+    const uiSellErr = await assertStaffUiPermission(request, shopId, "canSell");
+    if (uiSellErr) return uiSellErr;
+    const posActor = await getPayloadFromRequest(request);
+    if (posActor && !posPermissionBypassRole(posActor.role)) {
+      const effSell = await getEffectiveStaffPosPermissions(posActor.userId, shopId, posActor.role);
+      if (!effSell.canSell) {
+        return NextResponse.json({ error: "POS is disabled for your account." }, { status: 403 });
       }
     }
+    const control = await getShopPushControl(shopId);
+    if (!control.posEnabled || !control.salesEnabled) {
+      return NextResponse.json({ error: "Sales are disabled by admin control" }, { status: 403 });
+    }
+
     const body = await request.json();
     const {
       customerId: bodyCustomerId,
@@ -84,18 +120,38 @@ export async function POST(request: NextRequest) {
       paymentSplit,
       lines,
       accessoryLines = [],
+      usedPhoneLines = [],
       overrideCreditLimit,
       exchange,
       discount = 0,
+      freight = 0,
+      otherCharges = 0,
       luckyDrawContribution = 0,
       customerPhoneOverride,
+      offlineLocalId: bodyOfflineLocalId,
+      discountApprovalRequestId,
+      priceEditApprovalRequestId,
     } = body;
+
+    const offlineLocalId =
+      typeof bodyOfflineLocalId === "string" && bodyOfflineLocalId.trim().length > 0
+        ? bodyOfflineLocalId.trim().slice(0, 120)
+        : null;
 
     const linesArr = Array.isArray(lines) ? lines : [];
     const accessoryLinesArr = Array.isArray(accessoryLines) ? accessoryLines : [];
-    if (!invoiceNo || (linesArr.length === 0 && accessoryLinesArr.length === 0)) {
+    const usedPhoneLinesArr = Array.isArray(usedPhoneLines)
+      ? (usedPhoneLines as { usedPhoneId: number; salePrice: number }[]).filter(
+          (u) => u?.usedPhoneId != null && Number(u.salePrice) > 0
+        )
+      : [];
+
+    if (
+      !invoiceNo ||
+      (linesArr.length === 0 && accessoryLinesArr.length === 0 && usedPhoneLinesArr.length === 0)
+    ) {
       return NextResponse.json(
-        { error: "invoiceNo and at least one line (phones or accessories) required" },
+        { error: "invoiceNo and at least one line (phones, accessories, or used phones) required" },
         { status: 400 }
       );
     }
@@ -148,6 +204,11 @@ export async function POST(request: NextRequest) {
         if (existingByPhone) {
           customerId = existingByPhone.id;
         } else {
+          const pCust = await getPayloadFromRequest(request);
+          if (!pCust || !isStaff(pCust.role)) {
+            const custErr = await assertStaffFeaturePermission(request, shopId, "customerCreate");
+            if (custErr) return custErr;
+          }
           const newType =
             customerType === "DEALER" || customerType === "REGULAR"
               ? (customerType as "DEALER" | "REGULAR")
@@ -190,11 +251,124 @@ export async function POST(request: NextRequest) {
         sum + (Number(l.quantity) || 0) * (Number(l.salePrice) || 0),
       0
     );
+    const usedPhonesTotal = usedPhoneLinesArr.reduce(
+      (sum, u) => sum + (Number(u.salePrice) || 0),
+      0
+    );
     const luckyContrib = Math.max(0, Number(luckyDrawContribution) || 0);
-    const totalAmount = phonesTotal + accessoriesTotal + luckyContrib;
+    const totalAmount = phonesTotal + accessoriesTotal + usedPhonesTotal + luckyContrib;
     const exchangeValue = exchange?.value != null ? Number(exchange.value) || 0 : 0;
     const discountAmount = Math.max(0, Number(discount) || 0);
-    const finalPayable = Math.max(0, totalAmount - discountAmount - exchangeValue);
+    if (discountAmount > 0) {
+      const pDisc = await getPayloadFromRequest(request);
+      if (!pDisc) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      }
+      if (!posPermissionBypassRole(pDisc.role)) {
+        const discErr = await assertStaffFeaturePermission(request, shopId, "discount");
+        if (discErr) return discErr;
+        const effDisc = await getEffectiveStaffPosPermissions(pDisc.userId, shopId, pDisc.role);
+        if (!effDisc.canGiveDiscount) {
+          return NextResponse.json({ error: "Discount is disabled for your account." }, { status: 403 });
+        }
+        const maxDisc = maxDiscountAmountForSubtotal(totalAmount, effDisc.maxDiscountPercent);
+        if (discountAmount > maxDisc + 0.01) {
+          return NextResponse.json(
+            {
+              error: `Discount exceeds your allowed limit (${effDisc.maxDiscountPercent}% of this sale subtotal).`,
+            },
+            { status: 400 }
+          );
+        }
+      }
+    }
+
+    let discountApprovalConsumeId: number | null = null;
+    let priceApprovalConsumeId: number | null = null;
+    const approvalSettings = await getApprovalSettings(shopId);
+    if (posActor && isStaff(posActor.role) && !posPermissionBypassRole(posActor.role)) {
+      if (approvalSettings.requireDiscountApproval && discountAmount > 0.01) {
+        const rid = parseInt(String(discountApprovalRequestId ?? ""), 10);
+        if (!Number.isFinite(rid)) {
+          return NextResponse.json(
+            {
+              error: "This discount requires admin approval before checkout.",
+              code: "DISCOUNT_APPROVAL_REQUIRED",
+            },
+            { status: 403 }
+          );
+        }
+        const ar = await prisma.approvalRequest.findFirst({
+          where: {
+            id: rid,
+            shopId,
+            staffId: posActor.userId,
+            type: "DISCOUNT",
+            status: "APPROVED",
+            usedAt: null,
+          },
+        });
+        if (!ar || Math.abs(Number(ar.value) - discountAmount) > 0.02) {
+          return NextResponse.json(
+            { error: "Invalid or expired discount approval.", code: "DISCOUNT_APPROVAL_INVALID" },
+            { status: 403 }
+          );
+        }
+        discountApprovalConsumeId = rid;
+      }
+
+      if (approvalSettings.requirePriceEditApproval) {
+        const priceSnap = normalizeSaleSnapshot({
+          lines: expandedLines.map((l) => ({
+            variantId: Number(l.variantId),
+            imei: l.imei,
+            salePrice: Number(l.salePrice) || 0,
+          })),
+          accessoryLines: accessoryLinesArr as {
+            accessoryProductId: number;
+            quantity: number;
+            salePrice: number;
+          }[],
+          usedPhoneLines: usedPhoneLinesArr,
+        });
+        const catalogTot = await computeCatalogSubtotalForSnapshot(shopId, priceSnap);
+        const proposedTot = phonesTotal + accessoriesTotal + usedPhonesTotal;
+        if (Math.abs(catalogTot - proposedTot) > 0.05) {
+          const prid = parseInt(String(priceEditApprovalRequestId ?? ""), 10);
+          if (!Number.isFinite(prid)) {
+            return NextResponse.json(
+              {
+                error: "Changed sale prices require admin approval before checkout.",
+                code: "PRICE_APPROVAL_REQUIRED",
+              },
+              { status: 403 }
+            );
+          }
+          const ar = await prisma.approvalRequest.findFirst({
+            where: {
+              id: prid,
+              shopId,
+              staffId: posActor.userId,
+              type: "PRICE_EDIT",
+              status: "APPROVED",
+              usedAt: null,
+            },
+          });
+          const approvedSnap = ar ? saleSnapshotFromApprovalMeta(ar.meta) : null;
+          if (!ar || !snapshotsEqual(approvedSnap, priceSnap)) {
+            return NextResponse.json(
+              { error: "Invalid or expired price approval.", code: "PRICE_APPROVAL_INVALID" },
+              { status: 403 }
+            );
+          }
+          priceApprovalConsumeId = prid;
+        }
+      }
+    }
+
+    const freightAmount = Math.max(0, Number(freight) || 0);
+    const otherChargesAmount = Math.max(0, Number(otherCharges) || 0);
+    const finalPayable = Math.max(0, totalAmount - discountAmount - exchangeValue + freightAmount + otherChargesAmount);
     const split = paymentSplit && typeof paymentSplit === "object"
       ? {
           cash: Math.max(0, Number(paymentSplit.cash) || 0),
@@ -510,13 +684,56 @@ export async function POST(request: NextRequest) {
         });
       }
 
+      // Process used phone lines (POS: used phones from grid)
+      let usedPhoneCOGS = 0;
+      for (const ul of usedPhoneLinesArr as { usedPhoneId: number; salePrice: number }[]) {
+        const usedPhoneId = Number(ul.usedPhoneId);
+        const salePrice = Number(ul.salePrice) || 0;
+        if (!usedPhoneId || salePrice <= 0) continue;
+
+        const phone = await tx.usedPhone.findFirst({
+          where: { id: usedPhoneId, shopId },
+        });
+        if (!phone) throw new Error(`Used phone ${usedPhoneId} not found`);
+        if (phone.status === "SOLD") {
+          throw new Error(`Used phone ${phone.brand} ${phone.model} is already sold`);
+        }
+        if (phone.status !== "READY_FOR_SALE" && phone.status !== "TESTED") {
+          throw new Error(
+            `Used phone must be Ready for Sale. Current status: ${phone.status}. Complete testing first.`
+          );
+        }
+
+        const profit = salePrice - phone.purchasePrice;
+        usedPhoneCOGS += phone.purchasePrice;
+
+        await tx.usedPhone.update({
+          where: { id: usedPhoneId },
+          data: {
+            status: "SOLD",
+            soldAt: new Date(),
+            salePrice,
+            profit,
+            saleId: sale.id,
+          },
+        });
+
+        await recordIMEIHistory(prisma, {
+          imei: phone.imei1,
+          event: "SOLD",
+          referenceType: "SALE",
+          referenceId: String(sale.id),
+          shopId,
+        });
+      }
+
       const salesRevenueId = await getAccountIdByCode(COA_CODES.SALES_REVENUE, shopId, tx);
       const invAccountId = await getAccountIdByCode(COA_CODES.INVENTORY, shopId, tx);
       const cogsAccountId = await getAccountIdByCode(COA_CODES.COGS, shopId, tx);
 
       const journalDebitLines: { accountId: number; debit: number; credit: number }[] = [];
       const revenueCredit = finalPayable;
-      const totalCOGSAll = totalCOGS + accessoryCOGS;
+      const totalCOGSAll = totalCOGS + accessoryCOGS + usedPhoneCOGS;
 
       if (split && (split.cash > 0 || split.bank > 0 || split.card > 0)) {
         if (split.cash > 0) {
@@ -753,6 +970,31 @@ export async function POST(request: NextRequest) {
         variantIds,
       });
 
+      if (discountApprovalConsumeId != null) {
+        const u = await tx.approvalRequest.updateMany({
+          where: {
+            id: discountApprovalConsumeId,
+            shopId,
+            usedAt: null,
+            status: "APPROVED",
+          },
+          data: { usedAt: new Date() },
+        });
+        if (u.count !== 1) throw new Error("Discount approval invalid or already used.");
+      }
+      if (priceApprovalConsumeId != null) {
+        const u = await tx.approvalRequest.updateMany({
+          where: {
+            id: priceApprovalConsumeId,
+            shopId,
+            usedAt: null,
+            status: "APPROVED",
+          },
+          data: { usedAt: new Date() },
+        });
+        if (u.count !== 1) throw new Error("Price approval invalid or already used.");
+      }
+
       return tx.sale.findUnique({
         where: { id: sale.id },
         include: {
@@ -771,6 +1013,21 @@ export async function POST(request: NextRequest) {
         module: "Sales",
         details: `Invoice ${invoiceNo}`,
       }).catch(() => {});
+
+      if (offlineLocalId) {
+        logActivity({
+          userId: createdById,
+          shopId,
+          action: "OFFLINE_POS_SYNC",
+          module: "POS",
+          details: JSON.stringify({
+            offlineLocalId,
+            saleId: result.id,
+            invoiceNo: result.invoiceNo,
+            ok: true,
+          }),
+        }).catch(() => {});
+      }
 
       // Staff commission: profit × staff's commission %
       const lineProfit = (result.lines as { salePrice: number; costPrice: number }[]).reduce(

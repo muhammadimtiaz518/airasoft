@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireShopId } from "@/lib/shop-context";
 
+export const dynamic = "force-dynamic";
+
 type Alert = {
   id: string;
   type: "urgent" | "stock" | "warning" | "info";
@@ -130,7 +132,7 @@ export async function GET(request: NextRequest) {
           acc[key] = (acc[key] || 0) + 1;
           return acc;
         }, {});
-      const sorted = Object.entries(topModel).sort((a, b) => b[1] - a[1]);
+      const sorted = Object.entries(topModel).sort((a, b) => Number(b[1]) - Number(a[1]));
       if (sorted[0]) {
         alerts.push({
           id: "stock-demand",

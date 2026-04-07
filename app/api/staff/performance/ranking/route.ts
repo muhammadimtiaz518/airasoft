@@ -6,6 +6,8 @@ import { getPayloadFromRequest } from "@/lib/auth";
 
 // Scoring: (profitGenerated × 0.6) + (phonesSold × 0.3) + (salesAmount × 0.1)
 // Normalize to comparable scale: profit in 1000s, phones as-is, sales in 1000s
+export const dynamic = "force-dynamic";
+
 const PROFIT_WEIGHT = 0.6;
 const PHONES_WEIGHT = 0.3;
 const SALES_WEIGHT = 0.1;

@@ -2,10 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireShopId } from "@/lib/shop-context";
 import { requireFeature } from "@/lib/shop-features";
+import { assertStaffUiPermission } from "@/lib/staff-ui-permissions";
+
+export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
   try {
     const shopId = await requireShopId(request);
+    const uiSalesErr = await assertStaffUiPermission(request, shopId, "canViewSales");
+    if (uiSalesErr) return uiSalesErr;
     const featureErr = await requireFeature(shopId, "ADVANCED_REPORTS");
     if (featureErr) return featureErr;
     const { searchParams } = new URL(request.url);

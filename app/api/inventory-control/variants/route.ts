@@ -5,6 +5,8 @@ import { isOwnerOrManager } from "@/lib/staff-permissions";
 import { getPayloadFromRequest } from "@/lib/auth";
 
 // GET /api/inventory-control/variants - list variants with system stock for quick audit
+export const dynamic = "force-dynamic";
+
 export async function GET(request: NextRequest) {
   try {
     const shopId = await requireShopId(request);

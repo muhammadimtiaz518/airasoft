@@ -5,6 +5,8 @@ import { getPayloadFromRequest } from "@/lib/auth";
 import { requireOwner } from "@/lib/staff-security";
 
 // GET /api/stock-audit/dashboard - owner dashboard: daily progress, missing phones, pending/resolved issues
+export const dynamic = "force-dynamic";
+
 export async function GET(request: NextRequest) {
   try {
     await requireOwner(request);

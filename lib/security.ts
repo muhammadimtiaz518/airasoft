@@ -1,9 +1,7 @@
 /**
  * Security helpers: IMEI duplicate check, invoice fraud detection, Lucky Draw protection
  */
-import type { PrismaClient } from "@/app/generated/prisma/client";
-
-type Db = Pick<PrismaClient, "blacklistedIMEI" | "inventoryItem">;
+type Db = Pick<typeof import("@/lib/prisma").prisma, "blacklistedIMEI" | "inventoryItem">;
 
 /** Check if IMEI is blacklisted (block adding to inventory). Checks global + shop-specific. */
 export async function isImeiBlacklisted(

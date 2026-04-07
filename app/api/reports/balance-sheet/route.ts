@@ -5,6 +5,8 @@ import { requireShopId } from "@/lib/shop-context";
 // GET /api/reports/balance-sheet?asOf=YYYY-MM-DD
 // Uses JournalLines from ASSET, LIABILITY, EQUITY accounts
 // Assets = Liabilities + Equity + Net Profit
+export const dynamic = "force-dynamic";
+
 export async function GET(req: NextRequest) {
   try {
     const shopId = await requireShopId(req);

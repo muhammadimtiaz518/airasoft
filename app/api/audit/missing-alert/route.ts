@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireShopId } from "@/lib/shop-context";
 
+export const dynamic = "force-dynamic";
+
 /**
  * GET /api/audit/missing-alert
  * Returns true if any audit record has missing phones (for dashboard alert).

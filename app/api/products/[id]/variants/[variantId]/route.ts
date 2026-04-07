@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { requireShopId } from "@/lib/shop-context";
 import { requireOwner } from "@/lib/staff-security";
 
+export const dynamic = "force-dynamic";
+
 export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string; variantId: string }> }

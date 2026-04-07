@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { requireShopId, requireValidShopId } from "@/lib/shop-context";
 import { requireOwnerOrManager } from "@/lib/staff-security";
 
+export const dynamic = "force-dynamic";
+
 /**
  * GET /api/accessories/bundles - List bundles for shop
  */

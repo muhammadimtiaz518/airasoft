@@ -4,6 +4,8 @@ import { requireShopId } from "@/lib/shop-context";
 import { createLedgerEntry } from "@/lib/ledger-engine";
 
 // POST /api/suppliers/[id]/payment - add supplier payment
+export const dynamic = "force-dynamic";
+
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }

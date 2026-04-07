@@ -1,4 +1,3 @@
-import type { PrismaClient } from "@/app/generated/prisma/client";
 import { validateIMEI } from "./validation";
 
 /**
@@ -6,7 +5,7 @@ import { validateIMEI } from "./validation";
  * Returns error message or null if OK to save.
  */
 export async function checkImeiDuplicate(
-  prisma: PrismaClient,
+  prisma: typeof import("@/lib/prisma").prisma,
   imei: string,
   shopId?: number
 ): Promise<string | null> {
@@ -29,7 +28,7 @@ export async function checkImeiDuplicate(
  * Check multiple IMEIs. Returns first duplicate error or null.
  */
 export async function checkImeisForDuplicates(
-  prisma: PrismaClient,
+  prisma: typeof import("@/lib/prisma").prisma,
   imeis: string[],
   shopId?: number
 ): Promise<string | null> {

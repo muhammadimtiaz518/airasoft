@@ -5,6 +5,8 @@ import { getPayloadFromRequest } from "@/lib/auth";
 import { isOwnerOrManager } from "@/lib/staff-permissions";
 
 // PATCH /api/staff/tasks/[id] - update task status (staff completes)
+export const dynamic = "force-dynamic";
+
 export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }

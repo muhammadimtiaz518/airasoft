@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireShopId } from "@/lib/shop-context";
 import { getEnabledFeatureCodes } from "@/lib/shop-features";
 
+export const dynamic = "force-dynamic";
+
 /**
  * GET /api/features
  * Returns enabled feature codes for the current shop (for menu filtering and UI).

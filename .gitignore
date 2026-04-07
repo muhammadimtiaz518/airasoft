@@ -12,6 +12,10 @@
 
 # production
 /build
+/dist
+
+# Capacitor / Android build outputs (optional; uncomment to ignore)
+# /android/app/build
 
 # misc
 .DS_Store
@@ -36,3 +40,6 @@ next-env.d.ts
 
 # backups
 /backups
+
+# Electron Windows build cache (Node binary)
+.cache

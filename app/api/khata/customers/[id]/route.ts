@@ -1,6 +1,16 @@
+/*
+ * Airasoft Khata System
+ * Status: LOCKED MODULE
+ * Version: v1.0
+ *
+ * This module is finalized and should not be modified unless fixing bugs.
+ * Do not change database schema or core logic without version upgrade.
+ */
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireOwnerOrManager } from "@/lib/staff-security";
+
+export const dynamic = "force-dynamic";
 
 /**
  * GET /api/khata/customers/[id]
@@ -20,13 +30,19 @@ export async function GET(
     const customer = await prisma.khataCustomer.findFirst({
       where: { id, shopId },
       include: {
-        transactions: { orderBy: { createdAt: "desc" }, take: 200 },
+        transactions: { orderBy: { id: "asc" }, take: 500 },
       },
     });
 
     if (!customer) {
       return NextResponse.json({ error: "Customer not found" }, { status: 404 });
     }
+
+    const effectiveDate = (tx: { date: Date | null; createdAt: Date }) =>
+      tx.date ? tx.date.getTime() : new Date(tx.createdAt).getTime();
+    customer.transactions.sort(
+      (a, b) => effectiveDate(a) - effectiveDate(b) || a.id - b.id
+    );
 
     return NextResponse.json(customer);
   } catch (e) {

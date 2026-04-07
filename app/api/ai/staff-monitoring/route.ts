@@ -4,6 +4,8 @@ import { requireShopId } from "@/lib/shop-context";
 import { getPayloadFromRequest } from "@/lib/auth";
 import { isOwnerOrManager } from "@/lib/staff-permissions";
 
+export const dynamic = "force-dynamic";
+
 type StaffAlert = {
   type: "TOP_PERFORMER" | "LOW_PERFORMER" | "STOCK_MISMATCH_FREQUENT" | "SUSPICIOUS";
   severity: "info" | "warning" | "critical";
@@ -37,7 +39,7 @@ export async function GET(request: NextRequest) {
     }
 
     const staffIds = staffList.map((s) => s.id);
-    const staffMap = new Map(staffList.map((s) => [s.id, s.name || s.username]));
+    const staffMap = new Map<number, string>(staffList.map((s) => [s.id, s.name || s.username]));
 
     // Performance: sales amount, phones sold per staff (last 30 days)
     const thirtyDaysAgo = new Date();
@@ -73,7 +75,7 @@ export async function GET(request: NextRequest) {
       },
       select: { id: true, createdById: true },
     });
-    const saleToStaffMap = new Map(saleToStaff.map((s) => [s.id, s.createdById!]));
+    const saleToStaffMap = new Map<number, number>(saleToStaff.map((s) => [s.id, s.createdById!]));
 
     let totalPhonesByStaff = new Map<number, number>();
     for (const si of saleItemsByStaff) {

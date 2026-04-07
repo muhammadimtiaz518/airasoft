@@ -7,6 +7,8 @@ const DB_NAME = "airasoft-pos-offline";
 const DB_VERSION = 1;
 const STORE_PENDING = "pending_sales";
 const STORE_IMEI_CACHE = "imei_cache";
+const STORE_POS_GRID = "pos_grid_cache";
+const CART_KEY = "airasoft_pos_mobile_cart_v1";
 
 export type PendingSalePayload = {
   id: string;
@@ -41,6 +43,26 @@ export type ImeiCacheEntry = {
   cachedAt: number;
 };
 
+export type CachedPosGrid = {
+  smartphones: Array<{
+    inventoryId: number;
+    variantId: number;
+    productName: string;
+    brandName: string;
+    price: number;
+    costPrice?: number;
+    imei: string | null;
+  }>;
+  accessories: Array<{
+    id: number;
+    name: string;
+    salePrice: number;
+    purchasePrice: number;
+    stockQuantity: number;
+  }>;
+  cachedAt: number;
+};
+
 function openDB(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
@@ -54,6 +76,9 @@ function openDB(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(STORE_IMEI_CACHE)) {
         const store = db.createObjectStore(STORE_IMEI_CACHE, { keyPath: "imei" });
         store.createIndex("cachedAt", "cachedAt", { unique: false });
+      }
+      if (!db.objectStoreNames.contains(STORE_POS_GRID)) {
+        db.createObjectStore(STORE_POS_GRID, { keyPath: "id" });
       }
     };
   });
@@ -163,4 +188,98 @@ export async function preloadImeiCache(): Promise<number> {
     }
   }
   return count;
+}
+
+export async function saveCachedPosGrid(data: Omit<CachedPosGrid, "cachedAt">): Promise<void> {
+  const db = await openDB();
+  const entry: CachedPosGrid & { id: string } = {
+    id: "main",
+    ...data,
+    cachedAt: Date.now(),
+  };
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_POS_GRID, "readwrite");
+    tx.onerror = () => reject(tx.error);
+    tx.oncomplete = () => resolve();
+    tx.objectStore(STORE_POS_GRID).put(entry);
+    db.close();
+  });
+}
+
+export async function getCachedPosGrid(maxAgeMs = 12 * 60 * 60 * 1000): Promise<CachedPosGrid | null> {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_POS_GRID, "readonly");
+    const req = tx.objectStore(STORE_POS_GRID).get("main");
+    req.onsuccess = () => {
+      const entry = req.result as (CachedPosGrid & { id: string }) | undefined;
+      if (!entry) {
+        resolve(null);
+        return;
+      }
+      if (Date.now() - entry.cachedAt > maxAgeMs) {
+        resolve(null);
+        return;
+      }
+      resolve({
+        smartphones: entry.smartphones ?? [],
+        accessories: entry.accessories ?? [],
+        cachedAt: entry.cachedAt,
+      });
+    };
+    req.onerror = () => reject(req.error);
+    tx.oncomplete = () => db.close();
+  });
+}
+
+export function saveMobilePosCart(cart: unknown): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(CART_KEY, JSON.stringify(cart));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function getMobilePosCart<T>(): T[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(CART_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? (parsed as T[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function clearMobilePosCart(): void {
+  if (typeof window === "undefined") return;
+  localStorage.removeItem(CART_KEY);
+}
+
+export async function syncPendingSales(): Promise<{ synced: number; failed: number }> {
+  if (!isOnline()) return { synced: 0, failed: 0 };
+  const pending = await getPendingSales();
+  let synced = 0;
+  let failed = 0;
+  for (const item of pending) {
+    try {
+      const res = await fetch("/api/sales", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify(item.payload),
+      });
+      if (!res.ok) {
+        failed++;
+        continue;
+      }
+      await removePendingSale(item.id);
+      synced++;
+    } catch {
+      failed++;
+    }
+  }
+  return { synced, failed };
 }

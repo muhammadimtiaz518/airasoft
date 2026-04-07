@@ -6,6 +6,8 @@ import { isOwnerOrManager } from "@/lib/staff-permissions";
 import { getStaffSettings } from "@/lib/staff-settings";
 
 // GET /api/stock-audit/[id]/variants - list variants with system stock for NEW_STOCK audit
+export const dynamic = "force-dynamic";
+
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -72,7 +74,8 @@ export async function GET(
       },
     });
 
-    const auditItemsByVariant = new Map(task.items.filter((i) => i.variantId).map((i) => [i.variantId!, i]));
+    type AuditItem = (typeof task.items)[number];
+    const auditItemsByVariant = new Map<number, AuditItem>(task.items.filter((i) => i.variantId).map((i) => [i.variantId!, i]));
 
     const result = variants.map((v) => {
       const stock = stockByVariant.find((s) => s.variantId === v.id)?._count.id ?? 0;

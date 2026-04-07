@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 
 export type CartItem = {
   id: string;
@@ -30,6 +30,55 @@ type Props = {
   onUpdatePrice?: (id: string, price: number) => void;
   formatCurrency: (n: number) => string;
 };
+
+function CartPriceInput({
+  itemId,
+  price,
+  onUpdatePrice,
+}: {
+  itemId: string;
+  price: number;
+  onUpdatePrice: (id: string, price: number) => void;
+}) {
+  const [text, setText] = useState(() => String(price));
+  useEffect(() => {
+    setText(String(price));
+  }, [itemId, price]);
+
+  return (
+    <input
+      type="text"
+      inputMode="decimal"
+      autoComplete="off"
+      value={text}
+      onChange={(e) => {
+        const v = e.target.value;
+        setText(v);
+        if (v === "" || v === ".") return;
+        const n = parseFloat(v);
+        if (!Number.isNaN(n)) onUpdatePrice(itemId, Math.max(0, n));
+      }}
+      onBlur={() => {
+        const raw = text.trim();
+        if (raw === "") {
+          const fallback = Math.max(0, price);
+          setText(String(fallback));
+          onUpdatePrice(itemId, fallback);
+          return;
+        }
+        const n = parseFloat(raw);
+        if (Number.isNaN(n)) {
+          setText(String(price));
+          return;
+        }
+        const rounded = Math.max(0, Math.round(n * 100) / 100);
+        setText(String(rounded));
+        onUpdatePrice(itemId, rounded);
+      }}
+      className="w-24 px-2 py-1 text-right text-sm border border-slate-200 rounded tabular-nums"
+    />
+  );
+}
 
 export function Cart({ items, onRemove, onUpdatePrice, formatCurrency }: Props) {
   if (items.length === 0) {
@@ -76,16 +125,7 @@ export function Cart({ items, onRemove, onUpdatePrice, formatCurrency }: Props) 
                 </td>
                 <td className="px-4 py-2 text-right">
                   {onUpdatePrice && !item.isAccessory && !item.isBundle ? (
-                    <input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      value={item.price}
-                      onChange={(e) =>
-                        onUpdatePrice(item.id, parseFloat(e.target.value) || 0)
-                      }
-                      className="w-20 px-2 py-1 text-right text-sm border border-slate-200 rounded"
-                    />
+                    <CartPriceInput itemId={item.id} price={item.price} onUpdatePrice={onUpdatePrice} />
                   ) : (
                     formatCurrency(item.price)
                   )}

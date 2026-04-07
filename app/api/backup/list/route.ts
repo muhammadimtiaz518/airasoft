@@ -5,6 +5,8 @@ import { requireShopId } from "@/lib/shop-context";
 import { isOwnerOrManager } from "@/lib/staff-permissions";
 import { getPayloadFromRequest } from "@/lib/auth";
 
+export const dynamic = "force-dynamic";
+
 const BACKUPS_DIR = path.join(process.cwd(), "backups");
 
 export async function GET(request: NextRequest) {
@@ -22,17 +24,21 @@ export async function GET(request: NextRequest) {
     }
 
     const files = await fs.readdir(BACKUPS_DIR);
-    const list: { name: string; date: string; size: number }[] = [];
+    const list: { name: string; date: string; size: number; type: "json" | "db" }[] = [];
 
     for (const f of files) {
-      if (!f.endsWith(".json") || !f.startsWith("airasoft-backup")) continue;
       const filepath = path.join(BACKUPS_DIR, f);
+      let type: "json" | "db" | null = null;
+      if (f.endsWith(".json") && f.startsWith("airasoft-backup")) type = "json";
+      else if (f.endsWith(".db") && (f.startsWith("backup-") || f.startsWith("pre-restore-backup-"))) type = "db";
+      if (!type) continue;
       const stat = await fs.stat(filepath);
       if (!stat.isFile()) continue;
       list.push({
         name: f,
         date: stat.mtime.toISOString(),
         size: stat.size,
+        type,
       });
     }
 

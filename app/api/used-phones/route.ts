@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { Prisma, UsedPhoneStatus } from "@/app/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireShopId } from "@/lib/shop-context";
 import { recordIMEIHistory } from "@/lib/imei-history";
@@ -7,6 +6,8 @@ import { getStaffSettings } from "@/lib/staff-settings";
 import { getPayloadFromRequest } from "@/lib/auth";
 import { isOwner } from "@/lib/staff-security";
 import { checkImeiDuplicate } from "@/lib/imei-duplicate-check";
+
+export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
   try {
@@ -16,12 +17,10 @@ export async function GET(request: NextRequest) {
     const status = searchParams.get("status")?.trim();
     const imei = searchParams.get("imei")?.trim();
 
-    const where: Prisma.UsedPhoneWhereInput = {
-      shopId,
-    };
+    const where: Record<string, unknown> = { shopId };
 
     if (status) {
-      where.status = status as UsedPhoneStatus;
+      where.status = status;
     }
 
     if (imei) {
@@ -40,7 +39,7 @@ export async function GET(request: NextRequest) {
     }
 
     const phones = await prisma.usedPhone.findMany({
-      where,
+      where: where as Parameters<typeof prisma.usedPhone.findMany>[0]["where"],
       orderBy: { createdAt: "desc" },
       include: {
         seller: { select: { id: true, name: true, phone: true, cnic: true } },
@@ -90,7 +89,7 @@ export async function POST(request: NextRequest) {
     const staffSettings = await getStaffSettings(shopId);
     if (payload && !isOwner(payload.role) && !staffSettings.allowStaffUsedPhonePurchase) {
       return NextResponse.json(
-        { error: "Staff are not allowed to create used phone purchases. Enable in Settings → Staff Permissions." },
+        { error: "Staff are not allowed to create used phone purchases. Enable in Staff → Permissions." },
         { status: 403 }
       );
     }

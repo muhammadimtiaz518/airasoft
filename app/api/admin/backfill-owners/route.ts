@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireSuperAdmin } from "@/lib/admin-context";
 
+export const dynamic = "force-dynamic";
+
 /** POST - Backfill ownerId on shops that have none (set to first OWNER user) */
 export async function POST(request: NextRequest) {
   try {

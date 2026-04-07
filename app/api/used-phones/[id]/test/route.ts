@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { requireShopId } from "@/lib/shop-context";
 import { recordIMEIHistory } from "@/lib/imei-history";
 
+export const dynamic = "force-dynamic";
+
 const TEST_ITEMS = ["display", "touch", "camera", "speaker", "microphone", "battery", "charging", "faceId", "wifi"] as const;
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {

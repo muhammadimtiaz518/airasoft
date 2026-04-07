@@ -6,6 +6,8 @@ import { isOwnerOrManager } from "@/lib/staff-permissions";
 import { getStaffSettings } from "@/lib/staff-settings";
 
 // GET /api/stock-audit/[id]/used-models - list used phone brand+model with system stock for USED_STOCK audit
+export const dynamic = "force-dynamic";
+
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -60,7 +62,8 @@ export async function GET(
       _count: { id: true },
     });
 
-    const auditItemsByKey = new Map(
+    type AuditItem = (typeof task.items)[number];
+    const auditItemsByKey = new Map<string, AuditItem>(
       task.items
         .filter((i) => i.usedPhoneBrand && i.usedPhoneModel)
         .map((i) => [`${i.usedPhoneBrand}|${i.usedPhoneModel}`, i])

@@ -41,14 +41,19 @@ export function POSScanner({
           ref={inputRef}
           type="text"
           inputMode="numeric"
-          pattern="[0-9]*"
           maxLength={15}
           value={imeiInput}
-          onChange={(e) => onImeiChange(e.target.value.replace(/\D/g, ""))}
+          onChange={(e) => {
+            const sanitized = e.target.value.replace(/\D/g, "").slice(0, 15);
+            onImeiChange(sanitized);
+          }}
           onKeyDown={handleKeyDown}
-          placeholder="15-digit IMEI..."
+          placeholder="Enter IMEI"
           className="flex-1 px-3 py-2 text-sm rounded-lg border border-slate-200 bg-white font-mono focus:outline-none focus:ring-2 focus:ring-slate-200"
           disabled={loading}
+          autoComplete="off"
+          autoCorrect="off"
+          spellCheck={false}
           autoFocus
         />
         <button

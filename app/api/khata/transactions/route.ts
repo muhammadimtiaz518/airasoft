@@ -1,18 +1,17 @@
+/*
+ * Airasoft Khata System
+ * Status: LOCKED MODULE
+ * Version: v1.0
+ *
+ * This module is finalized and should not be modified unless fixing bugs.
+ * Do not change database schema or core logic without version upgrade.
+ */
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireOwnerOrManager } from "@/lib/staff-security";
+import { BALANCE_DELTA, KHATA_TYPES, recalcCustomerBalance } from "@/lib/khata-balance";
 
-const TYPES = ["credit", "debit", "amanat", "withdraw", "note", "pos_sale"] as const;
-
-/** credit = bought on loan (+), debit = paid (-), amanat = deposit (-), withdraw = returned (+), pos_sale = POS credit (+) */
-const BALANCE_DELTA: Record<string, number> = {
-  credit: 1,
-  debit: -1,
-  amanat: -1,
-  withdraw: 1,
-  note: 0,
-  pos_sale: 1,
-};
+export const dynamic = "force-dynamic";
 
 /**
  * POST /api/khata/transactions
@@ -21,10 +20,10 @@ const BALANCE_DELTA: Record<string, number> = {
 export async function POST(request: NextRequest) {
   try {
     const { shopId } = await requireOwnerOrManager(request);
-    const body = await request.json();
-    const { customerId, type, amount, note, source } = body;
+    const body = await request.json().catch(() => ({}));
+    const { customerId, type, amount, note, source, date: dateInput } = body || {};
 
-    if (!customerId || !type || !TYPES.includes(type)) {
+    if (!customerId || !type || !KHATA_TYPES.includes(type)) {
       return NextResponse.json({ error: "customerId and valid type required" }, { status: 400 });
     }
     const amt = parseFloat(String(amount)) || 0;
@@ -42,26 +41,31 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Customer not found" }, { status: 404 });
     }
 
-    const delta = BALANCE_DELTA[type] ?? 0;
-    const newBalance = customer.balance + delta * (type === "note" ? 0 : amt);
+    let entryDate: Date | undefined;
+    if (dateInput != null && dateInput !== "") {
+      const parsed = new Date(dateInput);
+      if (!Number.isNaN(parsed.getTime())) entryDate = parsed;
+    }
+    if (entryDate == null) entryDate = new Date();
 
     const tx = await prisma.khataTransaction.create({
       data: {
         customerId: customer.id,
         type,
         amount: amt,
-        balance: newBalance,
+        balance: 0,
         note: note ? String(note).trim() : null,
         source: source ? String(source).trim() : "MANUAL",
+        date: entryDate,
       },
     });
 
-    await prisma.khataCustomer.update({
-      where: { id: customer.id },
-      data: { balance: newBalance },
-    });
+    await recalcCustomerBalance(customer.id);
 
-    return NextResponse.json(tx);
+    const updated = await prisma.khataTransaction.findUnique({
+      where: { id: tx.id },
+    });
+    return NextResponse.json(updated ?? tx);
   } catch (e) {
     if ((e as Error).message === "UNAUTHORIZED") {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -69,7 +73,9 @@ export async function POST(request: NextRequest) {
     if ((e as Error).message === "FORBIDDEN_KHATA") {
       return NextResponse.json({ error: "Khata is only available to owner and manager" }, { status: 403 });
     }
-    console.error("[Khata Transactions POST]", e);
-    return NextResponse.json({ error: "Failed" }, { status: 500 });
+    const err = e as Error;
+    console.error("[Khata Transactions POST]", err);
+    const message = err.message || "Failed";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

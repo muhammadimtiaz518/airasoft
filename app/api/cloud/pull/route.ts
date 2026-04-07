@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { requireShopId } from "@/lib/shop-context";
 import { requireOwner } from "@/lib/staff-security";
 
+export const dynamic = "force-dynamic";
+
 /**
  * POST /api/cloud/pull
  * Pull updates from cloud server and merge into local DB.

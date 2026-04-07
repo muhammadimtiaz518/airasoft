@@ -4,6 +4,9 @@ import { requireShopId } from "@/lib/shop-context";
 import { getStaffSettings } from "@/lib/staff-settings";
 import { getPayloadFromRequest } from "@/lib/auth";
 import { isOwner } from "@/lib/staff-security";
+import { assertStaffUiPermission, staffMayViewCostPrice } from "@/lib/staff-ui-permissions";
+
+export const dynamic = "force-dynamic";
 
 const IMEI_REGEX = /^[0-9]{15}$/;
 
@@ -15,9 +18,11 @@ const IMEI_REGEX = /^[0-9]{15}$/;
 export async function GET(request: NextRequest) {
   try {
     const shopId = await requireShopId(request);
+    const uiSellErr = await assertStaffUiPermission(request, shopId, "canSell");
+    if (uiSellErr) return uiSellErr;
     const payload = await getPayloadFromRequest(request);
     const staffSettings = await getStaffSettings(shopId);
-    const hideCost = !isOwner(payload?.role);
+    const mayViewCost = await staffMayViewCostPrice(request, shopId);
     const showSalePrice = isOwner(payload?.role) || staffSettings.allowStaffViewSalePrice;
 
     const { searchParams } = new URL(request.url);
@@ -70,7 +75,7 @@ export async function GET(request: NextRequest) {
             model: `${v.product.name} — ${v.sku}`,
             brandName,
             price: showSalePrice ? Number(salePrice) : null,
-            costPrice: hideCost ? undefined : itemInStock.purchasePrice,
+            costPrice: mayViewCost ? itemInStock.purchasePrice : undefined,
             variantId: itemInStock.variantId,
             inventoryId: itemInStock.id,
           },
@@ -123,7 +128,7 @@ export async function GET(request: NextRequest) {
           model: `${v.product.name} — ${v.sku}`,
           brandName,
           price: showSalePrice ? Number(salePrice) : null,
-          costPrice: hideCost ? undefined : inv.purchasePrice,
+          costPrice: mayViewCost ? inv.purchasePrice : undefined,
           variantId: inv.variantId,
           inventoryId: inv.id,
         },
@@ -152,7 +157,7 @@ export async function GET(request: NextRequest) {
           id: acc.id,
           name: acc.name,
           salePrice: acc.salePrice,
-          purchasePrice: acc.purchasePrice,
+          ...(mayViewCost ? { purchasePrice: acc.purchasePrice } : {}),
           stockQuantity: acc.stockQuantity,
         },
         label: `🔌 ${acc.name}`,

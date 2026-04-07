@@ -1,6 +1,7 @@
 "use client";
 
 import type { PurchaseRecord } from "@/app/contexts/AppStateContext";
+import { AirasoftLogo } from "@/components/AirasoftLogo";
 
 function StatusBadge({
   status,
@@ -51,9 +52,9 @@ export function InvoicePaperView({
       className="w-full max-w-2xl bg-white p-10 rounded-xl shadow-sm border border-slate-200 print:shadow-none print:border-0"
     >
       <div className="text-center mb-10">
-        <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-          Airasoft
-        </h1>
+        <div className="flex justify-center mb-2">
+          <AirasoftLogo size={40} showText />
+        </div>
         <p className="text-sm text-slate-500 mt-2">Purchase Invoice</p>
       </div>
 

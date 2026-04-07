@@ -6,6 +6,8 @@ import { getStaffSettings } from "@/lib/staff-settings";
 import { isOwner } from "@/lib/staff-security";
 
 // GET /api/staff/cash-drawer - list cash drawer sessions (owner) or current user's sessions
+export const dynamic = "force-dynamic";
+
 export async function GET(request: NextRequest) {
   try {
     const shopId = await requireShopId(request);
@@ -17,7 +19,7 @@ export async function GET(request: NextRequest) {
     const staffSettings = await getStaffSettings(shopId);
     if (!isOwner(payload.role) && !staffSettings.allowStaffCashDrawer) {
       return NextResponse.json(
-        { error: "Cash drawer access disabled. Enable in Settings → Staff Permissions." },
+        { error: "Cash drawer access disabled. Enable in Staff → Permissions." },
         { status: 403 }
       );
     }
@@ -67,7 +69,7 @@ export async function POST(request: NextRequest) {
     const staffSettings = await getStaffSettings(shopId);
     if (!isOwner(payload.role) && !staffSettings.allowStaffCashDrawer) {
       return NextResponse.json(
-        { error: "Cash drawer access disabled. Enable in Settings → Staff Permissions." },
+        { error: "Cash drawer access disabled. Enable in Staff → Permissions." },
         { status: 403 }
       );
     }

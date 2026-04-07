@@ -7,34 +7,20 @@ export type PlanFeatures = {
   cloudBackup: boolean;
 };
 
+/** Default features per shop (Plan removed; Feature Control used for module toggles). */
 const DEFAULTS: PlanFeatures = {
-  staffLimit: 1,
-  aiEnabled: false,
-  luckyDraw: false,
-  cloudBackup: false,
+  staffLimit: -1,
+  aiEnabled: true,
+  luckyDraw: true,
+  cloudBackup: true,
 };
 
 /**
- * Get the plan features for a shop (from its assigned Plan).
- * If shop has no plan, returns default limits.
+ * Get the plan features for a shop. Returns defaults (unlimited staff, features on).
+ * Feature Control (ShopFeature) continues to enable/disable modules per shop.
  */
-export async function getPlanFeatures(shopId: number): Promise<PlanFeatures> {
-  const shop = await prisma.shop.findUnique({
-    where: { id: shopId },
-    select: { planId: true, plan: true },
-  });
-
-  if (!shop?.plan) {
-    return { ...DEFAULTS };
-  }
-
-  const p = shop.plan;
-  return {
-    staffLimit: p.staffLimit ?? DEFAULTS.staffLimit,
-    aiEnabled: p.aiEnabled ?? DEFAULTS.aiEnabled,
-    luckyDraw: p.luckyDraw ?? DEFAULTS.luckyDraw,
-    cloudBackup: p.cloudBackup ?? DEFAULTS.cloudBackup,
-  };
+export async function getPlanFeatures(_shopId: number): Promise<PlanFeatures> {
+  return { ...DEFAULTS };
 }
 
 /**

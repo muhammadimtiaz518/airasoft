@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { requireShopId } from "@/lib/shop-context";
 import { requireOwnerOrManager } from "@/lib/staff-security";
 
+export const dynamic = "force-dynamic";
+
 const CATEGORIES = ["Sadaqah", "Zakat", "Donation", "Community Help", "Masjid Donation"];
 
 /**

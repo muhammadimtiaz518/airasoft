@@ -1,6 +1,12 @@
-import type { PrismaClient } from "@/app/generated/prisma/client";
-
-type TxClient = Omit<PrismaClient, "$connect" | "$disconnect" | "$on" | "$transaction" | "$use" | "$extends">;
+/*
+ * Airasoft Khata System
+ * Status: LOCKED MODULE
+ * Version: v1.0
+ *
+ * This module is finalized and should not be modified unless fixing bugs.
+ * Do not change database schema or core logic without version upgrade.
+ */
+type TxClient = Omit<typeof import("@/lib/prisma").prisma, "$connect" | "$disconnect" | "$on" | "$transaction" | "$use" | "$extends">;
 
 /**
  * When POS sale is on credit (dueAmount > 0), create KhataTransaction.

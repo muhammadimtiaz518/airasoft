@@ -8,8 +8,14 @@ import { isValidEmail, isValidPhone } from "@/lib/validation";
 import { handleApiError } from "@/lib/api-error";
 import { canAddStaff } from "@/lib/shop-plan";
 import { requireFeature } from "@/lib/shop-features";
+import { sanitizeStaffFeaturePermissionsInput } from "@/lib/staff-feature-permissions";
+import { emitPermissionsUpdated } from "@/lib/realtime-permissions";
+import { resolveStaffFeaturePermissionsForUserId } from "@/lib/staff-feature-permissions";
+import { generateUniqueStaffUsername } from "@/lib/generate-staff-username";
 
 // GET /api/staff - list all staff for the shop
+export const dynamic = "force-dynamic";
+
 export async function GET(request: NextRequest) {
   try {
     const shopId = await requireShopId(request);
@@ -30,6 +36,7 @@ export async function GET(request: NextRequest) {
         dailyAllowance: true,
         commissionPerSale: true,
         faceData: true,
+        staffFeaturePermissions: true,
         createdAt: true,
       },
       orderBy: { createdAt: "desc" },
@@ -53,26 +60,56 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { username, password, name, phone, email, role, dailySalary, monthlySalary, dailyAllowance, commissionPerSale } = body;
+    const {
+      username,
+      password,
+      name,
+      phone,
+      email,
+      role,
+      dailySalary,
+      monthlySalary,
+      dailyAllowance,
+      commissionPerSale,
+      staffFeaturePermissions: staffPermsBody,
+    } = body;
+    const staffPermsSanitized = sanitizeStaffFeaturePermissionsInput(staffPermsBody);
 
-    if (!username || !password) {
-      return NextResponse.json(
-        { error: "username and password are required" },
-        { status: 400 }
-      );
+    const usernameTrimmed = username != null ? String(username).trim() : "";
+    const passwordStr = password != null ? String(password) : "";
+    const nameTrimmed = name != null ? String(name).trim() : "";
+    const emailTrimmed = email != null ? String(email).trim() : "";
+    const phoneTrimmed = phone != null ? String(phone).trim() : "";
+
+    if (!passwordStr) {
+      return NextResponse.json({ error: "password is required" }, { status: 400 });
     }
 
-    const validRoles = ["OWNER", "MANAGER", "CASHIER", "TECHNICIAN", "SALES"];
+    let finalUsername = usernameTrimmed.toLowerCase();
+    if (!finalUsername) {
+      if (!nameTrimmed) {
+        return NextResponse.json(
+          { error: "Name is required when username is not provided (username is generated from name)" },
+          { status: 400 }
+        );
+      }
+      finalUsername = await generateUniqueStaffUsername(shopId, nameTrimmed);
+    }
+
+    const validRoles = ["OWNER", "MANAGER", "CASHIER", "TECHNICIAN", "SALES", "STAFF"];
     const staffRole = (role as string)?.toUpperCase() || "CASHIER";
     if (!validRoles.includes(staffRole)) {
       return NextResponse.json({ error: "Invalid role" }, { status: 400 });
     }
 
-    if (email && !isValidEmail(email)) {
+    if (emailTrimmed && !isValidEmail(emailTrimmed)) {
       return NextResponse.json({ error: "Invalid email format" }, { status: 400 });
     }
-    if (phone && !isValidPhone(phone)) {
-      return NextResponse.json({ error: "Invalid phone format" }, { status: 400 });
+    if (phoneTrimmed && !isValidPhone(phoneTrimmed)) {
+      return NextResponse.json(
+        { error: "Invalid phone: use 10–15 digits (spaces and + allowed)" },
+        { status: 400 }
+      );
     }
 
     const allowed = await canAddStaff(shopId);
@@ -83,22 +120,32 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const hashedPassword = await bcrypt.hash(String(password), 10);
+    const hashedPassword = await bcrypt.hash(passwordStr, 10);
 
     const user = await prisma.user.create({
       data: {
         shopId,
-        username: String(username).trim().toLowerCase(),
+        username: finalUsername,
         password: hashedPassword,
-        name: name ? String(name).trim() : null,
-        phone: phone ? String(phone).trim() : null,
-        email: email ? String(email).trim() : null,
+        name: nameTrimmed || null,
+        phone: phoneTrimmed || null,
+        email: emailTrimmed || null,
         role: staffRole,
         status: "ACTIVE",
         dailySalary: dailySalary != null ? Number(dailySalary) || null : null,
         monthlySalary: monthlySalary != null ? Number(monthlySalary) || null : null,
         dailyAllowance: dailyAllowance != null ? Number(dailyAllowance) || null : null,
         commissionPerSale: commissionPerSale != null ? Number(commissionPerSale) || null : null,
+        ...(staffPermsSanitized !== undefined
+          ? {
+              staffFeaturePermissions:
+                staffPermsSanitized === null
+                  ? null
+                  : Object.keys(staffPermsSanitized).length > 0
+                    ? staffPermsSanitized
+                    : undefined,
+            }
+          : {}),
       },
       select: {
         id: true,
@@ -112,9 +159,13 @@ export async function POST(request: NextRequest) {
         monthlySalary: true,
         dailyAllowance: true,
         commissionPerSale: true,
+        staffFeaturePermissions: true,
         createdAt: true,
       },
     });
+
+    const effective = await resolveStaffFeaturePermissionsForUserId(user.id, shopId);
+    if (effective) emitPermissionsUpdated(user.id, effective);
 
     return NextResponse.json(user);
   } catch (error) {

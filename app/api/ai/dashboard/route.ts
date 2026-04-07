@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireShopId } from "@/lib/shop-context";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(request: NextRequest) {
   try {
     const shopId = await requireShopId(request);
@@ -55,7 +57,7 @@ export async function GET(request: NextRequest) {
       }),
     ]);
 
-    const soldIds = new Set(soldVariants.map((v) => v.variantId));
+    const soldIds = new Set(soldVariants.map((v: { variantId: number }) => v.variantId));
     const byVariant = new Map();
     for (const line of lines) {
       const key = line.variantId;
@@ -79,8 +81,9 @@ export async function GET(request: NextRequest) {
       (a, b) => b.totalProfit - a.totalProfit
     )[0] ?? null;
 
-    const deadVariants = inStockByVariant.filter((v) => !soldIds.has(v.variantId));
-    const variantIds = deadVariants.map((v) => v.variantId);
+    type StockByVariant = { variantId: number; _count: { id: number } };
+    const deadVariants = inStockByVariant.filter((v: StockByVariant) => !soldIds.has(v.variantId));
+    const variantIds = deadVariants.map((v: StockByVariant) => v.variantId);
     const deadStockVariants =
       variantIds.length > 0
         ? await prisma.productVariant.findMany({
@@ -88,8 +91,8 @@ export async function GET(request: NextRequest) {
             select: { id: true, sku: true, product: { select: { name: true } } },
           })
         : [];
-    const countMap = new Map(deadVariants.map((v) => [v.variantId, v._count.id]));
-    const deadStockModels = deadStockVariants.map((v) => ({
+    const countMap = new Map(deadVariants.map((v: StockByVariant) => [v.variantId, v._count.id]));
+    const deadStockModels = deadStockVariants.map((v: { id: number; sku: string; product: { name: string } }) => ({
       variantId: v.id,
       model: `${v.product.name} — ${v.sku}`,
       stockQty: countMap.get(v.id) ?? 0,

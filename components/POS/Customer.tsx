@@ -130,7 +130,9 @@ export function Customer({
       {customerType === "walk-in" && luckyDrawActive && (
         <div className="space-y-2">
           <input
-            type="tel"
+            type="text"
+            inputMode="tel"
+            autoComplete="tel"
             placeholder="Customer phone (required for Lucky Draw)"
             value={walkInPhone}
             onChange={(e) => onWalkInPhoneChange?.(e.target.value)}
@@ -151,7 +153,9 @@ export function Customer({
             <div className="space-y-1">
               <label className="block text-xs font-medium text-slate-600">Phone (required for Lucky Draw)</label>
               <input
-                type="tel"
+                type="text"
+                inputMode="tel"
+                autoComplete="tel"
                 placeholder="Customer phone"
                 value={selectedCustomer ? (customerPhoneOverride || selectedCustomer.phone || "") : customerPhoneOverride}
                 onChange={(e) => onCustomerPhoneOverrideChange?.(e.target.value)}

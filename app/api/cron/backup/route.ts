@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { promises as fs } from "fs";
 import path from "path";
 
+export const dynamic = "force-dynamic";
+
 const BACKUPS_DIR = path.join(process.cwd(), "backups");
 const CRON_SECRET = process.env.CRON_SECRET;
 

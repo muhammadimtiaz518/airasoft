@@ -1,0 +1,1739 @@
+// Airasoft ERP - Prisma Schema (SQLite for local/Electron)
+// Prisma v7 | SQLite | TypeScript
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../app/generated/prisma-sqlite"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+// =============================================================================
+// ShopAccount (SaaS account - parent of shops)
+// =============================================================================
+model ShopAccount {
+  id         Int      @id @default(autoincrement())
+  shopName   String
+  ownerName  String
+  email      String
+  phone      String?
+  country    String?
+  city       String?
+  status     String   @default("ACTIVE") // ACTIVE | SUSPENDED | TRIAL
+  createdAt  DateTime @default(now())
+
+  shops         Shop[]
+  subscriptions Subscription[]
+
+  @@index([email])
+  @@index([status])
+  @@map("shop_accounts")
+}
+
+// =============================================================================
+// License (activation keys - created with shop; device-locked on desktop)
+// =============================================================================
+model License {
+  id             Int       @id @default(autoincrement())
+  licenseKey     String    @unique  // AIR-XXXX-XXXX-XXXX
+  shopId         Int?      // assigned shop
+  deviceId       String?   // set on first activation (device fingerprint)
+  activationDate DateTime?
+  expiryDate     DateTime? // null = lifetime
+  status         String    @default("PENDING") // PENDING | ACTIVE | EXPIRING | EXPIRED | BLOCKED
+  activated      Boolean   @default(false) // true after first activation with deviceId
+  renewedAt      DateTime? // set when admin renews; used for shop "license extended" notification
+  createdAt      DateTime  @default(now())
+
+  shop Shop? @relation(fields: [shopId], references: [id], onDelete: SetNull)
+
+  @@index([shopId])
+  @@index([status])
+  @@map("licenses")
+}
+
+// =============================================================================
+// SubscriptionPlan (SaaS plans - legacy account subscriptions)
+// =============================================================================
+model SubscriptionPlan {
+  id         Int    @id @default(autoincrement())
+  planName   String // Basic | Pro | Enterprise
+  shopLimit  Int    @default(1) // 1, 3, -1 (unlimited)
+  price      Float  @default(0)
+  duration   String @default("MONTHLY") // MONTHLY | YEARLY
+
+  subscriptions Subscription[]
+
+  @@map("subscription_plans")
+}
+
+// =============================================================================
+// Subscription (account's active plan)
+// =============================================================================
+model Subscription {
+  id           Int      @id @default(autoincrement())
+  accountId    Int
+  planId       Int
+  startDate    DateTime
+  endDate      DateTime
+  status       String   @default("ACTIVE") // ACTIVE | EXPIRED | CANCELLED
+  createdAt    DateTime @default(now())
+
+  account ShopAccount    @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  plan    SubscriptionPlan @relation(fields: [planId], references: [id], onDelete: Restrict)
+
+  @@index([accountId])
+  @@index([status])
+  @@map("subscriptions")
+}
+
+// =============================================================================
+// SystemRecoveryLog (license repair / recovery actions)
+// =============================================================================
+model SystemRecoveryLog {
+  id              Int      @id @default(autoincrement())
+  repairDate      DateTime @default(now())
+  adminUserId     Int?     // User.id who ran repair (null if system)
+  shopId          Int?     // Shop.id when repair was for a specific shop (desktop)
+  actionPerformed String   // e.g. "License system repair: verified and recalculated"
+
+  @@index([repairDate])
+  @@map("system_recovery_log")
+}
+
+// =============================================================================
+// Shop (Tenant - belongs to ShopAccount)
+// =============================================================================
+model Shop {
+  id                    Int       @id @default(autoincrement())
+  accountId             Int?      // ShopAccount.id - SaaS account; null for legacy
+  name                  String
+  ownerId               Int?      // User.id - owner can manage multiple shops
+  ownerName             String?
+  phone                 String?
+  address               String?
+  city                  String?
+  isActive              Boolean   @default(true)
+  subscriptionStartDate DateTime? // When current subscription started (admin-assigned)
+  subscriptionEndDate   DateTime? // When it expires; null = lifetime
+  subscriptionStatus    String?   @default("ACTIVE") // ACTIVE | EXPIRED | CANCELLED
+  isDemo                Boolean   @default(false)
+  createdAt             DateTime  @default(now())
+
+  account            ShopAccount? @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  owner              User?   @relation("ShopOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  users             User[]
+  staffAttendance  StaffAttendance[]
+  activityLogs    ActivityLog[]
+  sales            Sale[]
+  exchangeItems    ExchangeItem[]
+  purchases        Purchase[]
+  customers        Customer[]
+  suppliers        Supplier[]
+  inventoryItems  InventoryItem[]
+  journalEntries  JournalEntry[]
+  ledgerEntries   LedgerEntry[]
+  products        Product[]
+  brands          Brand[]
+  categories      Category[]
+  chartOfAccounts ChartOfAccount[]
+  accounts        Account[]
+  accountingPeriods AccountingPeriod[]
+  dealerReturns   DealerReturn[]
+  dealerLedgers   DealerLedger[]
+  ledgers         Ledger[]
+  usedPhones      UsedPhone[]
+  usedPhoneSellers UsedPhoneSeller[]
+  blacklistedIMEIs BlacklistedIMEI[]
+  imeiHistories   IMEIHistory[]
+  dealerReminders DealerReminder[]
+  systemSettings SystemSettings[]
+  staffCashDrawers StaffCashDrawer[]
+  stockAuditTasks StockAuditTask[]
+  stockAuditRecords StockAuditRecord[]
+  staffTasks      StaffTask[]
+  staffBreaks        StaffBreak[]
+  staffDevicePresences StaffDevicePresence[]
+  repairJobs         RepairJob[]
+  accessoryProducts  AccessoryProduct[]
+  warranties         Warranty[]
+  warrantyClaims    WarrantyClaim[]
+  khataCustomers    KhataCustomer[]
+  luckyCampaigns    LuckyCampaign[]
+  stockTransfersOut StockTransfer[]    @relation("TransferFrom")
+  stockTransfersIn  StockTransfer[]    @relation("TransferTo")
+  zakatPayments    ZakatPayment[]
+  charityTransactions CharityTransaction[]
+  accessoryBundles AccessoryBundle[]
+  shopFeatures    ShopFeature[]
+  licenses        License[]
+  staffFcmTokens  StaffFcmToken[]
+  notifications   ShopNotification[]
+  approvalRequests ApprovalRequest[]
+
+  @@index([accountId])
+  @@index([ownerId])
+  @@map("shops")
+}
+
+model ShopNotification {
+  id        Int      @id @default(autoincrement())
+  shopId     Int
+  type      String   // INFO | WARNING | UPDATE
+  title     String
+  message   String
+  createdAt DateTime @default(now())
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@index([shopId])
+  @@index([createdAt])
+  @@map("shop_notifications")
+}
+
+// =============================================================================
+// Feature (global feature definitions - toggled per shop)
+// =============================================================================
+model Feature {
+  id        Int      @id @default(autoincrement())
+  code      String   @unique  // POS | ACCESSORIES | USED_MOBILES | LUCKY_DRAW | etc.
+  name      String   // Display name
+  createdAt DateTime @default(now())
+
+  shopFeatures ShopFeature[]
+
+  @@map("features")
+}
+
+// =============================================================================
+// ShopFeature (per-shop feature toggle)
+// =============================================================================
+model ShopFeature {
+  id        Int      @id @default(autoincrement())
+  shopId    Int
+  featureId Int
+  enabled   Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  shop    Shop    @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  feature Feature @relation(fields: [featureId], references: [id], onDelete: Cascade)
+
+  @@unique([shopId, featureId])
+  @@index([shopId])
+  @@index([featureId])
+  @@map("shop_features")
+}
+
+// =============================================================================
+// Owner Personal Khata (udhaar + amanat tracking)
+// =============================================================================
+model KhataCustomer {
+  id        Int      @id @default(autoincrement())
+  shopId    Int
+  name      String
+  phone     String?
+  address   String?
+  notes     String?
+  balance   Float    @default(0) // + = they owe owner (udhaar), - = owner owes them (amanat)
+  createdAt DateTime @default(now())
+
+  shop         Shop              @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  transactions KhataTransaction[]
+
+  @@index([shopId])
+  @@index([shopId, name])
+  @@index([shopId, phone])
+  @@map("khata_customers")
+}
+
+model KhataTransaction {
+  id         Int      @id @default(autoincrement())
+  customerId Int
+  type       String   // credit | debit | amanat | withdraw | note | pos_sale
+  amount     Float
+  balance    Float    // Running balance after this tx
+  note       String?
+  source     String?  // MANUAL | POS_SALE | etc
+  createdAt  DateTime @default(now())
+
+  customer KhataCustomer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+  @@index([createdAt])
+  @@map("khata_transactions")
+}
+
+// =============================================================================
+// System Settings (per-shop key-value config)
+// =============================================================================
+model SystemSettings {
+  id        Int      @id @default(autoincrement())
+  shopId    Int
+  key       String   // section: general | pos | invoice | inventory | accounting | users | security | backup | ai | integrations
+  value     Json     // section-specific config object
+  updatedAt DateTime @updatedAt
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@unique([shopId, key])
+  @@index([shopId])
+  @@map("system_settings")
+}
+
+model ApprovalRequest {
+  id        Int       @id @default(autoincrement())
+  shopId    Int
+  staffId   Int
+  type      String
+  value     Float
+  status    String    @default("PENDING")
+  meta      Json?
+  createdAt DateTime  @default(now())
+  usedAt    DateTime?
+
+  shop  Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  staff User @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@index([shopId, status])
+  @@index([staffId, status, createdAt])
+  @@map("approval_requests")
+}
+
+// =============================================================================
+// Dealer Reminder (AI auto-reminder log)
+// =============================================================================
+model DealerReminder {
+  id        Int      @id @default(autoincrement())
+  shopId    Int
+  dealerId  Int
+  amount    Float
+  message   String
+  channel   String   @default("WHATSAPP") // WHATSAPP | SMS | EMAIL
+  status    String   @default("SENT")     // SENT | PENDING | FAILED
+  createdAt DateTime @default(now())
+
+  shop   Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  dealer Customer @relation(fields: [dealerId], references: [id], onDelete: Cascade)
+
+  @@index([shopId, dealerId])
+  @@index([createdAt])
+  @@map("dealer_reminders")
+}
+
+// =============================================================================
+// User / Staff (belongs to Shop - staff accounts)
+// =============================================================================
+model User {
+  id          Int      @id @default(autoincrement())
+  username    String   @unique
+  password    String
+  plainPassword String? @map("plain_password")
+  name        String?  // Display name
+  phone       String?
+  email       String?
+  role        String   @default("CASHIER") // OWNER | MANAGER | CASHIER | TECHNICIAN | SALES | SUPER_ADMIN | SHOP_ADMIN
+  status      String   @default("ACTIVE")  // ACTIVE | DISABLED
+  dailySalary Float?   // Legacy: daily salary
+  monthlySalary    Float?   // Base monthly salary
+  dailyAllowance   Float?   // Per-day allowance (dailyAllowance × workingDays)
+  commissionPerSale Float?  // Commission per sale (for commission calculation)
+  faceData         Json?   // Face descriptor for biometric login
+  staffFeaturePermissions Json? @map("staff_feature_permissions")
+  staffPosPermissions Json? @map("staff_pos_permissions")
+  shopId      Int
+  isDemo      Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  shop               Shop               @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  ownedShops         Shop[]             @relation("ShopOwner")
+  assignedUsedPhones UsedPhone[]
+  purchasedUsedPhones UsedPhone[]       @relation("UsedPhonePurchasedBy")
+  salesCreated       Sale[]             @relation("SaleCreatedBy")
+  activityLogs       ActivityLog[]
+  attendance         StaffAttendance[]
+  cashDrawers        StaffCashDrawer[]
+  assignedAudits    StockAuditTask[]
+  assignedTasks     StaffTask[]
+  staffBreaks       StaffBreak[]
+  staffDevices      StaffDevice[]
+  staffDevicePresences StaffDevicePresence[]
+  staffFcmTokens    StaffFcmToken[]
+  repairJobs        RepairJob[]
+  notifications     StaffNotification[] @relation("StaffNotifications")
+  messagesSent      StaffMessage[]      @relation("StaffMessagesSent")
+  messagesReceived  StaffMessage[]      @relation("StaffMessagesReceived")
+  penalties         StaffPenalty[]
+  stockAuditRecords StockAuditRecord[]
+  commissions       StaffCommission[]
+  approvalRequests  ApprovalRequest[]
+
+  @@map("users")
+}
+
+// =============================================================================
+// Activity Log (staff actions)
+// =============================================================================
+model ActivityLog {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  shopId    Int
+  action    String   // CREATE_INVOICE | EDIT_STOCK | DELETE_INVOICE | RECORD_PAYMENT | etc
+  module    String   // POS | Sales | Purchase | Inventory | Reports | Settings
+  details   String?  // Optional JSON or description
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([shopId])
+  @@index([createdAt])
+  @@map("activity_logs")
+}
+
+// =============================================================================
+// Staff Attendance (login/logout tracking)
+// =============================================================================
+model StaffAttendance {
+  id         Int       @id @default(autoincrement())
+  userId     Int
+  shopId     Int
+  loginTime  DateTime  @default(now())
+  logoutTime DateTime?
+  date       DateTime  // Calendar date for the session
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([shopId])
+  @@index([date])
+  @@map("staff_attendance")
+}
+
+// =============================================================================
+// Staff Cash Drawer (POS opening/closing)
+// =============================================================================
+model StaffCashDrawer {
+  id            Int       @id @default(autoincrement())
+  userId        Int
+  shopId        Int
+  date          DateTime
+  openingCash   Float     @default(0)
+  closingCash   Float?
+  cashDifference Float?   // closingCash - openingCash - expected
+  openedAt      DateTime  @default(now())
+  closedAt      DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, shopId, date])
+  @@index([shopId])
+  @@index([date])
+  @@map("staff_cash_drawers")
+}
+
+// =============================================================================
+// Stock Audit (daily inventory verification)
+// =============================================================================
+model StockAuditTask {
+  id              Int       @id @default(autoincrement())
+  shopId          Int
+  staffId         Int
+  auditType       String    // NEW_STOCK | USED_STOCK | FULL_STOCK
+  date            DateTime
+  status          String    @default("PENDING") // PENDING | IN_PROGRESS | COMPLETED | PENDING_INVESTIGATION
+  lockDashboard   Boolean   @default(false) @map("lock_dashboard")
+  auditedBy       Int?
+  auditedAt      DateTime?
+  issuesFound     Int       @default(0)
+  issuesResolved  Int       @default(0)
+  createdAt       DateTime  @default(now())
+
+  shop   Shop   @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  staff  User   @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  items  StockAuditItem[]
+
+  @@index([shopId])
+  @@index([staffId])
+  @@index([date])
+  @@index([status])
+  @@map("stock_audit_tasks")
+}
+
+// =============================================================================
+// Staff Task (general tasks: audit, check delivery, call dealer, etc.)
+// =============================================================================
+model StaffTask {
+  id          Int       @id @default(autoincrement())
+  shopId      Int
+  staffId     Int
+  title       String
+  description String?
+  type        String    // AUDIT_NEW_STOCK | AUDIT_USED_STOCK | CHECK_SUPPLIER_DELIVERY | CALL_DEALER | OTHER
+  status      String    @default("PENDING") // PENDING | IN_PROGRESS | COMPLETED | CANCELLED
+  dueDate     DateTime?
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  shop  Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  staff User @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@index([shopId])
+  @@index([staffId])
+  @@index([status])
+  @@map("staff_tasks")
+}
+
+// =============================================================================
+// Staff Break (break tracking)
+// =============================================================================
+model StaffBreak {
+  id          Int       @id @default(autoincrement())
+  staffId     Int
+  shopId      Int
+  breakStart  DateTime  @default(now())
+  breakEnd    DateTime?
+  breakDurationMinutes Int?  // Computed when break ends
+
+  staff User @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  shop  Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@index([staffId])
+  @@index([shopId])
+  @@index([breakStart])
+  @@map("staff_breaks")
+}
+
+// =============================================================================
+// Staff Device (approved devices for device lock)
+// =============================================================================
+model StaffDevice {
+  id         Int      @id @default(autoincrement())
+  staffId    Int
+  deviceId   String   // Client-generated fingerprint
+  deviceName String?  // e.g. "iPhone 14", "Chrome on Windows"
+  approvedAt DateTime @default(now())
+
+  staff User @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@unique([staffId, deviceId])
+  @@index([staffId])
+  @@map("staff_devices")
+}
+
+// Real-time staff device pings (must match PostgreSQL schema.prisma for desktop parity)
+model StaffDevicePresence {
+  id           Int      @id @default(autoincrement())
+  userId       Int
+  shopId       Int
+  deviceId     String
+  ip           String?
+  deviceLabel  String?
+  lastActiveAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, deviceId])
+  @@index([shopId, lastActiveAt])
+  @@map("staff_device_presence")
+}
+
+model StaffFcmToken {
+  id          Int      @id @default(autoincrement())
+  userId      Int
+  shopId      Int
+  token       String   @unique
+  userAgent   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([shopId])
+  @@map("staff_fcm_tokens")
+}
+
+// =============================================================================
+// Staff Notification (notification center)
+// =============================================================================
+model StaffNotification {
+  id        Int      @id @default(autoincrement())
+  staffId   Int
+  type      String   // TASK_ASSIGNED | AUDIT_REMINDER | STOCK_ARRIVAL | ADMIN_MESSAGE | etc
+  title     String
+  message   String
+  read      Boolean  @default(false)
+  link      String?  // Optional link to navigate
+  createdAt DateTime @default(now())
+
+  staff User @relation("StaffNotifications", fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@index([staffId])
+  @@index([read])
+  @@index([createdAt])
+  @@map("staff_notifications")
+}
+
+// =============================================================================
+// Staff Message (internal chat)
+// =============================================================================
+model StaffMessage {
+  id        Int      @id @default(autoincrement())
+  senderId   Int
+  receiverId Int
+  message   String
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  sender   User @relation("StaffMessagesSent", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver User @relation("StaffMessagesReceived", fields: [receiverId], references: [id], onDelete: Cascade)
+
+  @@index([senderId])
+  @@index([receiverId])
+  @@index([createdAt])
+  @@map("staff_messages")
+}
+
+// =============================================================================
+// Staff Penalty (penalty system)
+// =============================================================================
+model StaffPenalty {
+  id            Int      @id @default(autoincrement())
+  staffId       Int
+  penaltyReason String   // LATE_ARRIVAL | INVENTORY_MISTAKE | POLICY_VIOLATION | etc
+  penaltyAmount Float
+  date          DateTime
+  notes         String?
+  createdAt     DateTime @default(now())
+
+  staff User @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@index([staffId])
+  @@index([date])
+  @@map("staff_penalties")
+}
+
+// =============================================================================
+// Staff Commission (profit-based commission per sale)
+// =============================================================================
+model StaffCommission {
+  id         Int      @id @default(autoincrement())
+  staffId    Int
+  saleId     Int
+  invoiceNo  String
+  profit     Float
+  percent    Float
+  amount     Float
+  createdAt  DateTime @default(now())
+
+  staff User @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  sale  Sale @relation(fields: [saleId], references: [id], onDelete: Cascade)
+
+  @@index([staffId])
+  @@index([saleId])
+  @@index([createdAt])
+  @@map("staff_commissions")
+}
+
+model StockAuditItem {
+  id                Int       @id @default(autoincrement())
+  auditTaskId       Int
+  variantId         Int?      // For NEW_STOCK
+  usedPhoneBrand    String?   // For USED_STOCK
+  usedPhoneModel    String?   // For USED_STOCK
+  systemStock       Int       @default(0)
+  physicalStock     Int?
+  mismatchDetected  Boolean   @default(false)
+  status            String    @default("PENDING") // PENDING | OK | MISMATCH | PENDING_INVESTIGATION | RESOLVED
+
+  auditTask StockAuditTask      @relation(fields: [auditTaskId], references: [id], onDelete: Cascade)
+  variant   ProductVariant?    @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  issues    StockAuditIMEIIssue[]
+
+  @@index([auditTaskId])
+  @@index([variantId])
+  @@map("stock_audit_items")
+}
+
+model StockAuditIMEIIssue {
+  id          Int       @id @default(autoincrement())
+  auditItemId Int
+  imei        String
+  reason      String    // LOST | SOLD_NOT_INVOICED | DAMAGED | TRANSFERRED | DATA_ERROR
+  status      String    @default("PENDING") // PENDING | RESOLVED
+  notes       String?
+  createdAt   DateTime  @default(now())
+
+  auditItem StockAuditItem @relation(fields: [auditItemId], references: [id], onDelete: Cascade)
+
+  @@index([auditItemId])
+  @@map("stock_audit_imei_issues")
+}
+
+// =============================================================================
+// Stock Audit Record (simple daily stock verification - model-level)
+// =============================================================================
+model StockAuditRecord {
+  id           Int      @id @default(autoincrement())
+  shopId       Int
+  variantId    Int?
+  model        String   // Display: "iPhone 14 — 128GB"
+  systemQty    Int
+  physicalQty  Int
+  missingCount Int      @default(0)
+  missingImeis Json     @default("[]") // string[] of IMEIs
+  reason       String   // LOST | SALE_NOT_RECORDED | REPAIR | TRANSFER | OTHER
+  staffId      Int?
+  createdAt    DateTime @default(now())
+
+  shop  Shop  @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  staff User? @relation(fields: [staffId], references: [id], onDelete: SetNull)
+
+  @@index([shopId])
+  @@index([createdAt])
+  @@map("stock_audit_records")
+}
+
+// =============================================================================
+// Enums
+// =============================================================================
+enum PartyType {
+  SUPPLIER
+  CUSTOMER
+  DEALER
+}
+
+enum LedgerType {
+  PURCHASE
+  PAYMENT
+  ADJUSTMENT
+  SALE
+}
+
+enum AccountType {
+  ASSET
+  LIABILITY
+  EQUITY
+  INCOME
+  EXPENSE
+}
+
+// =============================================================================
+// Chart of Accounts
+// =============================================================================
+model ChartOfAccount {
+  id        Int              @id @default(autoincrement())
+  shopId    Int
+  name      String
+  code      String
+  type      AccountType
+  parentId  Int?
+  parent    ChartOfAccount?  @relation("AccountHierarchy", fields: [parentId], references: [id])
+  children  ChartOfAccount[] @relation("AccountHierarchy")
+  journalLines JournalLine[]
+
+  shop      Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@unique([shopId, code])
+  @@map("chart_of_accounts")
+}
+
+// =============================================================================
+// Journal Entry (double-entry)
+// =============================================================================
+model JournalEntry {
+  id        Int      @id @default(autoincrement())
+  shopId    Int
+  reference String?
+  date      DateTime @default(now())
+  memo      String?
+
+  shop  Shop         @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  lines JournalLine[]
+
+  createdAt DateTime @default(now())
+
+  @@map("journal_entries")
+}
+
+model JournalLine {
+  id             Int   @id @default(autoincrement())
+  journalEntryId Int
+  accountId      Int
+  debit          Float @default(0)
+  credit         Float @default(0)
+
+  journalEntry   JournalEntry   @relation(fields: [journalEntryId], references: [id], onDelete: Cascade)
+  account        ChartOfAccount @relation(fields: [accountId], references: [id])
+
+  @@map("journal_lines")
+}
+
+// =============================================================================
+// Supplier
+// =============================================================================
+model Supplier {
+  id        String    @id @default(cuid())
+  shopId    Int
+  name      String
+  phone     String?
+  address   String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  shop      Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  purchases Purchase[]
+
+  @@index([shopId, name])
+  @@map("suppliers")
+}
+
+// =============================================================================
+// Customer
+// =============================================================================
+enum CustomerType {
+  WALK_IN
+  REGULAR
+  DEALER
+}
+
+enum CustomerStatus {
+  ACTIVE
+  BLOCKED
+}
+
+model Customer {
+  id             Int            @id @default(autoincrement())
+  shopId         Int
+  name           String
+  shopName       String?        // Dealer: their shop name
+  phone          String?
+  whatsapp       String?
+  address        String?
+  city           String?
+  creditLimit    Float?         // null = unlimited
+  openingBalance Float          @default(0)
+  balance        Float          @default(0) // Current receivable (they owe us)
+  type           CustomerType   @default(WALK_IN)
+  status         CustomerStatus @default(ACTIVE)
+  notes          String?        // Dealer notes
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  shop            Shop            @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  sales           Sale[]
+  inventoryItems   InventoryItem[]
+  dealerReturns   DealerReturn[]
+  dealerLedgers   DealerLedger[]
+  usedPhonesSold  UsedPhone[]
+  dealerReminders DealerReminder[]
+  warranties      Warranty[]
+
+  @@index([shopId, phone])
+  @@index([shopId, name])
+  @@map("customers")
+}
+
+// =============================================================================
+// Dealer
+// =============================================================================
+model Dealer {
+  id        String   @id @default(cuid())
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("dealers")
+}
+
+// =============================================================================
+// DealerLedger (dealer khata - per-dealer ledger)
+// =============================================================================
+model DealerLedger {
+  id            Int      @id @default(autoincrement())
+  dealerId      Int
+  date          DateTime @default(now())
+  description   String
+  debit         Float    @default(0)
+  credit        Float    @default(0)
+  balance       Float    // Running balance: previousBalance + debit - credit
+  referenceType String?  // SALE | PAYMENT | ADJUSTMENT | RETURN
+  referenceId   String?  // e.g. sale id, invoice no
+  shopId        Int
+  createdAt     DateTime @default(now())
+
+  dealer Customer @relation(fields: [dealerId], references: [id], onDelete: Cascade)
+  shop   Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@index([dealerId])
+  @@index([shopId])
+  @@index([date])
+  @@map("dealer_ledgers")
+}
+
+// =============================================================================
+// Ledger (Universal Ledger Engine - CUSTOMER, DEALER, SUPPLIER)
+// =============================================================================
+model Ledger {
+  id            Int      @id @default(autoincrement())
+  entityType    String   // CUSTOMER | DEALER | SUPPLIER
+  entityId      String   // Customer.id or Supplier.id (as string)
+  date          DateTime @default(now())
+  description   String
+  debit         Float    @default(0)
+  credit        Float    @default(0)
+  balance       Float    // previousBalance + debit - credit
+  referenceType String?  // SALE | PURCHASE | PAYMENT | RETURN | EXCHANGE | ADJUSTMENT
+  referenceId   String?
+  shopId        Int
+  createdAt     DateTime @default(now())
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@index([entityType, entityId])
+  @@index([shopId])
+  @@index([date])
+  @@map("ledgers")
+}
+
+// =============================================================================
+// Brand
+// =============================================================================
+model Brand {
+  id        Int      @id @default(autoincrement())
+  shopId    Int
+  name      String
+  createdAt DateTime @default(now())
+
+  shop     Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  products Product[]
+
+  @@unique([shopId, name])
+  @@map("brands")
+}
+
+// =============================================================================
+// Category
+// =============================================================================
+model Category {
+  id        Int      @id @default(autoincrement())
+  shopId    Int
+  name      String
+  createdAt DateTime @default(now())
+
+  shop             Shop               @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  products         Product[]
+  accessoryProducts AccessoryProduct[]
+
+  @@unique([shopId, name])
+  @@map("categories")
+}
+
+// =============================================================================
+// Product (catalog - mobile shop structure)
+// productType: imei = IMEI scan required, qty 1 | accessory = stock qty, no IMEI
+// =============================================================================
+model Product {
+  id          Int      @id @default(autoincrement())
+  shopId      Int
+  name        String
+  productType String   @default("imei") // imei | accessory
+  brandId     Int
+  categoryId  Int
+  trackIMEI   Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  shop     Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  brand    Brand    @relation(fields: [brandId], references: [id], onDelete: Restrict)
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  variants ProductVariant[]
+
+  @@index([shopId, name])
+  @@map("products")
+}
+
+// =============================================================================
+// Product Variant (SKU-level: RAM, storage, color)
+// =============================================================================
+model ProductVariant {
+  id                   Int      @id @default(autoincrement())
+  productId            Int
+  sku                  String
+  barcode              String?
+  ram                  String?
+  storage              String?
+  color                String?
+  defaultPurchasePrice Float
+  defaultSalePrice     Float    // Legacy / fallback
+  walkInPrice          Float?   // Walk-in & Regular customer price
+  dealerPrice          Float?   // Dealer price
+  vipDealerPrice       Float?   // VIP dealer price (optional)
+  createdAt            DateTime @default(now())
+
+  product   Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
+  inventory InventoryItem[]
+  priceHistory PriceHistory[]
+  purchaseItems PurchaseItem[]
+  saleLines SaleLine[]
+  stockAuditItems StockAuditItem[]
+
+  @@unique([productId, sku])
+  @@map("product_variants")
+}
+
+// =============================================================================
+// Price History (track price changes over time)
+// =============================================================================
+model PriceHistory {
+  id            Int      @id @default(autoincrement())
+  variantId     Int
+  purchasePrice Float
+  salePrice     Float
+  createdAt     DateTime @default(now())
+
+  variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  @@map("price_history")
+}
+
+// =============================================================================
+// Inventory Item (IMEI-level or bulk unit - links to variant)
+// =============================================================================
+model InventoryItem {
+  id             Int       @id @default(autoincrement())
+  shopId         Int
+  variantId      Int
+  variant        ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  imei           String?
+  purchasePrice  Float
+  salePrice      Float?    // Set when sold - per IMEI profit tracking
+  profit         Float?    // salePrice - purchasePrice when sold
+  status         String    @default("IN_STOCK") // IN_STOCK, SOLD, RETURNED, RETURNED_FROM_DEALER
+  warrantyMonths Int?
+  soldAt         DateTime?
+  customerId     Int?
+  createdAt      DateTime  @default(now())
+
+  shop      Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  customer  Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  saleLines SaleLine[]
+
+  @@unique([shopId, imei])
+  @@index([status])
+  @@map("inventory_items")
+}
+
+// =============================================================================
+// Stock Transfer (between shops)
+// =============================================================================
+model StockTransfer {
+  id          Int      @id @default(autoincrement())
+  fromShopId  Int
+  toShopId    Int
+  status      String   @default("PENDING") // PENDING | COMPLETED | CANCELLED
+  createdById Int?
+  createdAt   DateTime @default(now())
+
+  fromShop Shop @relation("TransferFrom", fields: [fromShopId], references: [id], onDelete: Cascade)
+  toShop   Shop @relation("TransferTo", fields: [toShopId], references: [id], onDelete: Cascade)
+  lines    StockTransferLine[]
+
+  @@index([fromShopId])
+  @@index([toShopId])
+  @@index([createdAt])
+  @@map("stock_transfers")
+}
+
+model StockTransferLine {
+  id                 Int      @id @default(autoincrement())
+  transferId         Int
+  inventoryItemId    Int?     // For IMEI products - specific item
+  accessoryProductId Int?     // For accessories
+  quantity           Int      @default(1)  // For accessories
+  variantId          Int?     // For display/reference
+
+  transfer StockTransfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
+
+  @@index([transferId])
+  @@map("stock_transfer_lines")
+}
+
+// =============================================================================
+// Sale (sales invoice header)
+// =============================================================================
+model Sale {
+  id            Int      @id @default(autoincrement())
+  shopId        Int
+  invoiceNo     String
+  customerId    Int
+  createdById   Int?     // Staff who created the invoice
+  date          DateTime @default(now())
+  totalAmount   Float    @default(0)
+  paidAmount    Float    @default(0)
+  dueAmount     Float    @default(0)
+  paymentMethod String   @default("Cash") // Cash | Bank | Credit
+  createdAt     DateTime @default(now())
+
+  shop         Shop          @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  customer     Customer      @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  createdBy    User?         @relation("SaleCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  lines         SaleLine[]
+  accessoryLines AccessorySaleLine[]
+  exchangeItem  ExchangeItem?
+  dealerReturns DealerReturn[]
+  commissions   StaffCommission[]
+
+  @@unique([shopId, invoiceNo])
+  @@index([customerId])
+  @@index([createdById])
+  @@index([date])
+  @@index([dueAmount])
+  @@map("sales")
+}
+
+// =============================================================================
+// SaleLine (line item - links to variant and optional specific inventory item)
+// =============================================================================
+model SaleLine {
+  id           Int      @id @default(autoincrement())
+  saleId       Int
+  variantId    Int
+  inventoryId  Int?     // specific IMEI item when trackIMEI
+  salePrice    Float
+  costPrice    Float
+  isReturned   Boolean  @default(false)
+
+  sale      Sale           @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  variant   ProductVariant @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  inventory InventoryItem? @relation(fields: [inventoryId], references: [id], onDelete: SetNull)
+  return    SaleReturn?
+
+  @@index([variantId])
+  @@map("sale_lines")
+}
+
+// =============================================================================
+// SaleReturn (returned/exchanged line)
+// =============================================================================
+model SaleReturn {
+  id         Int      @id @default(autoincrement())
+  saleLineId Int      @unique
+  reason     String
+  createdAt  DateTime @default(now())
+
+  saleLine SaleLine @relation(fields: [saleLineId], references: [id], onDelete: Cascade)
+
+  @@map("sale_returns")
+}
+
+// =============================================================================
+// ExchangeItem (old phone received during purchase - exchange stock)
+// =============================================================================
+model ExchangeItem {
+  id        Int      @id @default(autoincrement())
+  shopId    Int
+  saleId    Int      @unique
+  model     String
+  imei      String?
+  condition String   // Good | Average | Damaged
+  value     Float
+  status    String   @default("EXCHANGE_STOCK") // EXCHANGE_STOCK | RESOLD | REPAIRED | DISCARDED
+  createdAt DateTime @default(now())
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  sale Sale @relation(fields: [saleId], references: [id], onDelete: Cascade)
+
+  @@map("exchange_items")
+}
+
+// =============================================================================
+// DealerReturn (dealer returns defective phones)
+// =============================================================================
+model DealerReturn {
+  id        Int      @id @default(autoincrement())
+  dealerId  Int
+  saleId    Int?
+  imei      String
+  reason    String
+  resolution String  @default("PENDING") // REPLACEMENT | REFUND | CREDIT_NOTE | PENDING
+  date      DateTime @default(now())
+  shopId    Int
+
+  dealer Customer @relation(fields: [dealerId], references: [id], onDelete: Restrict)
+  sale   Sale?    @relation(fields: [saleId], references: [id], onDelete: SetNull)
+  shop   Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@index([dealerId])
+  @@index([shopId])
+  @@map("dealer_returns")
+}
+
+// =============================================================================
+// Repair Job (mobile repair management)
+// =============================================================================
+model RepairJob {
+  id                Int       @id @default(autoincrement())
+  shopId            Int
+  customerName      String
+  customerPhone     String
+  deviceModel       String
+  imei              String?
+  problemDescription String
+  accessoriesReceived String?  // SIM, Cover, Charger etc
+  status            String    @default("RECEIVED") // RECEIVED | DIAGNOSING | WAITING_PARTS | REPAIRING | COMPLETED | DELIVERED
+  technicianId      Int?
+  assignedAt        DateTime?
+  serviceCharges    Float     @default(0)
+  partsCost         Float     @default(0)
+  totalCost         Float     @default(0)
+  receivedAt        DateTime  @default(now())
+  completedAt       DateTime?
+  deliveredAt       DateTime?
+
+  shop        Shop  @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  technician  User? @relation(fields: [technicianId], references: [id], onDelete: SetNull)
+
+  @@index([shopId])
+  @@index([status])
+  @@index([technicianId])
+  @@index([receivedAt])
+  @@map("repair_jobs")
+}
+
+// =============================================================================
+// Warranty (tracked from sold inventory - created on sale)
+// =============================================================================
+model Warranty {
+  id              Int       @id @default(autoincrement())
+  shopId          Int
+  imei            String
+  model           String
+  customerId      Int
+  saleDate        DateTime
+  warrantyMonths  Int       @default(12)
+  expiryDate      DateTime
+
+  shop     Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+
+  @@unique([shopId, imei])
+  @@index([shopId])
+  @@index([customerId])
+  @@index([expiryDate])
+  @@map("warranties")
+}
+
+// =============================================================================
+// Warranty Claim
+// =============================================================================
+model WarrantyClaim {
+  id              Int      @id @default(autoincrement())
+  shopId          Int
+  imei            String
+  issueDescription String
+  status          String   @default("PENDING") // PENDING | APPROVED | REJECTED | RESOLVED
+  createdAt       DateTime @default(now())
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@index([shopId])
+  @@index([imei])
+  @@map("warranty_claims")
+}
+
+// =============================================================================
+// Accessory Product (no IMEI) - uses Category for both mobile and accessory products
+// =============================================================================
+model AccessoryProduct {
+  id                 Int     @id @default(autoincrement())
+  shopId             Int
+  categoryId         Int
+  name               String
+  barcode            String?
+  purchasePrice      Float
+  salePrice          Float
+  stockQuantity      Int     @default(0)
+  lowStockAlert      Int     @default(3)
+  suggestedForBrands Json?   // ["Apple"], ["Samsung"] - suggest when mobile of this brand in cart
+
+  shop     Shop               @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  category Category           @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  saleLines AccessorySaleLine[]
+  bundleItems AccessoryBundleItem[]
+
+  @@index([shopId])
+  @@index([categoryId])
+  @@map("accessory_products")
+}
+
+// =============================================================================
+// Accessory Bundle (Glass + Case + Charger at bundle price)
+// =============================================================================
+model AccessoryBundle {
+  id          Int     @id @default(autoincrement())
+  shopId      Int
+  name        String
+  bundlePrice Float
+  isActive    Boolean @default(true)
+
+  shop   Shop                 @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  items  AccessoryBundleItem[]
+
+  @@index([shopId])
+  @@map("accessory_bundles")
+}
+
+model AccessoryBundleItem {
+  id                 Int     @id @default(autoincrement())
+  bundleId           Int
+  accessoryProductId Int
+  quantity           Int     @default(1)
+
+  bundle   AccessoryBundle  @relation(fields: [bundleId], references: [id], onDelete: Cascade)
+  accessory AccessoryProduct @relation(fields: [accessoryProductId], references: [id], onDelete: Cascade)
+
+  @@unique([bundleId, accessoryProductId])
+  @@index([bundleId])
+  @@map("accessory_bundle_items")
+}
+
+// =============================================================================
+// Accessory Sale Line (accessories on invoice)
+// =============================================================================
+model AccessorySaleLine {
+  id                 Int     @id @default(autoincrement())
+  saleId             Int
+  accessoryProductId Int
+  quantity           Int
+  salePrice          Float
+  costPrice          Float
+
+  sale     Sale            @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  accessory AccessoryProduct @relation(fields: [accessoryProductId], references: [id], onDelete: Restrict)
+
+  @@index([saleId])
+  @@index([accessoryProductId])
+  @@map("accessory_sale_lines")
+}
+
+// =============================================================================
+model Purchase {
+  id             String   @id @default(cuid())
+  shopId         Int
+  supplierId     String
+  invoiceNumber  String
+  date           String   // YYYY-MM-DD
+  status         String   @default("DRAFT") // DRAFT | SAVED | CANCELLED
+  totalAmount    Float    @default(0)
+  paidAmount     Float    @default(0)
+  dueAmount      Float    @default(0)
+  paymentMethod  String   @default("Cash") // Cash | Bank | Credit
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  shop     Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  supplier Supplier @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  items    PurchaseItem[]
+
+  @@unique([shopId, invoiceNumber])
+  @@map("purchases")
+}
+
+// =============================================================================
+// PurchaseItem (line item on a purchase invoice - variant-level)
+// =============================================================================
+model PurchaseItem {
+  id            String   @id @default(cuid())
+  purchaseId    String
+  variantId     Int
+  purchasePrice Float
+  quantity      Int
+  condition     String   @default("New") // New | Used | Refurbished
+  warrantyDays  Int      @default(0)
+  boxStatus     Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  purchase Purchase       @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  variant  ProductVariant @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  imeis    IMEI[]
+
+  @@map("purchase_items")
+}
+
+// =============================================================================
+// IMEI (device serial - globally unique)
+// =============================================================================
+model IMEI {
+  id             String   @id @default(cuid())
+  purchaseItemId String
+  imei           String   @unique
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  purchaseItem PurchaseItem @relation(fields: [purchaseItemId], references: [id], onDelete: Cascade)
+
+  @@map("imeis")
+}
+
+// =============================================================================
+// Cash & Bank Accounts (for double-entry preparation)
+// =============================================================================
+model Account {
+  id        Int      @id @default(autoincrement())
+  shopId    Int
+  name      String
+  type      String   // CASH or BANK
+  balance   Float    @default(0)
+  createdAt DateTime @default(now())
+
+  shop          Shop                 @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  transactions  AccountTransaction[]
+
+  @@map("accounts")
+}
+
+model AccountTransaction {
+  id          Int      @id @default(autoincrement())
+  accountId   Int
+  account     Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  type        String   // DEBIT or CREDIT
+  amount      Float
+  description String?
+  createdAt   DateTime @default(now())
+
+  @@map("account_transactions")
+}
+
+// =============================================================================
+// Audit Log
+// =============================================================================
+model AuditLog {
+  id        Int       @id @default(autoincrement())
+  action    String
+  tableName String
+  recordId  String
+  oldData   Json?
+  newData   Json?
+  createdAt DateTime  @default(now())
+
+  @@map("audit_logs")
+}
+
+// =============================================================================
+// AI System Report (System Doctor - issues and fix suggestions)
+// =============================================================================
+model AISystemReport {
+  id        String   @id @default(cuid())
+  type      String   // HEALTH | ISSUE | FIX_SUGGESTION
+  message   String
+  severity  String   // OK | GOOD | WARNING | ERROR
+  createdAt DateTime @default(now())
+
+  @@index([type])
+  @@index([severity])
+  @@index([createdAt])
+  @@map("ai_system_reports")
+}
+
+// =============================================================================
+// Accounting Period Lock
+// =============================================================================
+model AccountingPeriod {
+  id        Int      @id @default(autoincrement())
+  shopId    Int
+  startDate DateTime
+  endDate   DateTime
+  isLocked  Boolean  @default(false)
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@map("accounting_periods")
+}
+
+// =============================================================================
+// Universal Ledger (Supplier, Customer, Dealer)
+// =============================================================================
+model LedgerEntry {
+  id           String     @id @default(cuid())
+  shopId       Int
+  partyType    PartyType
+  partyId      String
+  type         LedgerType
+  description  String?
+  debit        Float      @default(0)
+  credit       Float      @default(0)
+  balance      Float      // Running balance per party
+  referenceId  String?    // Optional: Purchase id when type = PURCHASE or PAYMENT
+  reversalOfId String?   // When set, this entry is a reversal of the given entry
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@map("ledger_entries")
+}
+
+// =============================================================================
+// Used Phone Management
+// =============================================================================
+enum UsedPhoneStatus {
+  PENDING_TEST
+  TESTED
+  READY_FOR_SALE
+  NEEDS_REPAIR
+  SOLD
+}
+
+enum UsedPhonePurchaseType {
+  DIRECT_PURCHASE
+  EXCHANGE
+  CONSIGNMENT
+}
+
+model UsedPhoneSeller {
+  id           Int      @id @default(autoincrement())
+  name         String
+  fatherName   String?
+  phone        String
+  cnic         String
+  address      String?
+  city         String?
+  customerPhoto String?  // File path or URL
+  cnicPhoto    String?  // File path or URL
+  signature    String?  // File path or URL
+  shopId       Int
+  createdAt    DateTime @default(now())
+
+  shop        Shop        @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  usedPhones  UsedPhone[]
+
+  @@index([shopId])
+  @@index([cnic])
+  @@map("used_phone_sellers")
+}
+
+model UsedPhone {
+  id                 Int      @id @default(autoincrement())
+  brand              String
+  model              String
+  storage            String?
+  color              String?
+  imei1              String
+  imei2              String?
+  batteryHealth      String?  // e.g. "85%"
+  condition          String   // Good | Average | Fair | Poor
+  purchasePrice      Float
+  expectedSalePrice  Float
+  purchasedById      Int?     // Staff who created this intake (when allowStaffUsedPhonePurchase)
+  status             UsedPhoneStatus @default(PENDING_TEST)
+  sellerId           Int?
+  supplierCustomerId Int?   // Optional: Customer ID when seller is existing customer
+  purchaseType       UsedPhonePurchaseType @default(DIRECT_PURCHASE)
+  assignedTechnician Int?   // User.id - staff assigned for testing
+  testResults        Json?   // { display: "PASS", touch: "PASS", camera: "FAIL", ... }
+  notes              String?
+  shopId             Int
+  createdAt          DateTime @default(now())
+  soldAt             DateTime?
+  salePrice          Float?   // Actual sale price when SOLD
+  profit             Float?  // salePrice - purchasePrice when SOLD
+  saleId             Int?    // Reference to Sale invoice when SOLD
+  exchangeSaleId     Int?    // For EXCHANGE: sale where customer traded
+  testedAt           DateTime?  // When testing was completed
+
+  shop       Shop             @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  seller     UsedPhoneSeller? @relation(fields: [sellerId], references: [id], onDelete: SetNull)
+  customer   Customer?        @relation(fields: [supplierCustomerId], references: [id], onDelete: SetNull)
+  technician User?            @relation(fields: [assignedTechnician], references: [id], onDelete: SetNull)
+  purchasedBy User?            @relation("UsedPhonePurchasedBy", fields: [purchasedById], references: [id], onDelete: SetNull)
+
+  @@unique([shopId, imei1])
+  @@index([shopId])
+  @@index([status])
+  @@index([brand])
+  @@index([imei1])
+  @@index([assignedTechnician])
+  @@map("used_phones")
+}
+
+model IMEIHistory {
+  id            Int      @id @default(autoincrement())
+  imei          String
+  event         String   // PURCHASED | TESTED | REPAIRED | SOLD
+  referenceType String?  // USED_PHONE | SALE
+  referenceId   String?
+  date          DateTime @default(now())
+  shopId        Int
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@index([imei])
+  @@index([shopId])
+  @@index([date])
+  @@map("imei_histories")
+}
+
+model BlacklistedIMEI {
+  id        Int      @id @default(autoincrement())
+  imei      String   @unique
+  reason    String?  @default("Reported stolen")
+  shopId    Int?
+  createdAt DateTime @default(now())
+
+  shop Shop? @relation(fields: [shopId], references: [id], onDelete: SetNull)
+
+  @@index([imei])
+  @@map("blacklisted_imeis")
+}
+
+// =============================================================================
+// Islamic Finance - Zakat & Charity
+// =============================================================================
+model ZakatPayment {
+  id        Int      @id @default(autoincrement())
+  shopId    Int
+  amount    Float
+  date      DateTime
+  notes     String?
+  createdAt DateTime @default(now())
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@index([shopId])
+  @@index([date])
+  @@map("zakat_payments")
+}
+
+model CharityTransaction {
+  id       Int      @id @default(autoincrement())
+  shopId   Int
+  amount   Float
+  date     DateTime
+  category String   // Sadaqah | Zakat | Donation | Community Help | Masjid Donation
+  notes    String?
+  createdAt DateTime @default(now())
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@index([shopId])
+  @@index([date])
+  @@index([category])
+  @@map("charity_transactions")
+}
+
+// =============================================================================
+// Lucky Draw Marketing
+// =============================================================================
+model LuckyCampaign {
+  id                   String    @id @default(cuid())
+  shopId               Int       // Primary/origin shop
+  shopIds              Json?     // Optional: [1,2,3] for multi-shop campaign; when null, single shop
+  name                  String
+  startDate             DateTime
+  endDate               DateTime
+  prizeValue            Float
+  minimumInvoiceAmount  Float
+  eligibleProducts      Json     // array of variant IDs
+  fundPerSale           Float
+  drawType              String   @default("BALL_MACHINE") // BALL_MACHINE | LUCKY_WHEEL
+  status                String   @default("DRAFT") // DRAFT | ACTIVE | ENDED
+  createdAt             DateTime @default(now())
+
+  shop    Shop         @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  tokens  LuckyToken[]
+  prizes  LuckyPrize[]
+  winners LuckyWinner[]
+
+  @@index([shopId])
+  @@index([shopId, status])
+  @@map("lucky_campaigns")
+}
+
+model LuckyToken {
+  id            String   @id @default(cuid())
+  campaignId    String
+  tokenNumber   String
+  customerName  String
+  customerPhone String
+  invoiceId     Int
+  amount        Float
+  status        String   @default("ACTIVE") // ACTIVE | CANCELLED | WON
+  createdAt     DateTime @default(now())
+
+  campaign LuckyCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, tokenNumber])
+  @@index([campaignId])
+  @@index([invoiceId])
+  @@index([campaignId, status])
+  @@map("lucky_tokens")
+}
+
+model LuckyPrize {
+  id         String @id @default(cuid())
+  campaignId String
+  name       String
+  quantity   Int    @default(1)
+  value      Float
+
+  campaign LuckyCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@index([campaignId])
+  @@map("lucky_prizes")
+}
+
+model LuckyWinner {
+  id            String   @id @default(cuid())
+  campaignId    String
+  tokenNumber  String
+  customerName String
+  customerPhone String
+  prizeName     String
+  createdAt     DateTime @default(now())
+
+  campaign LuckyCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@index([campaignId])
+  @@map("lucky_winners")
+}
+
+// =============================================================================
+// Sync (hybrid: local <-> cloud)
+// =============================================================================
+model SyncQueue {
+  id         Int      @id @default(autoincrement())
+  shopId     Int
+  entityType String   // Sale | Customer | InventoryItem | Product | ...
+  entityId   String
+  action     String   // CREATE | UPDATE | DELETE
+  payload    Json     // Full or delta payload for push
+  createdAt  DateTime @default(now())
+  syncedAt   DateTime?
+
+  @@index([shopId])
+  @@index([shopId, syncedAt])
+  @@map("sync_queue")
+}
+
+model SyncMetadata {
+  id          Int      @id @default(autoincrement())
+  shopId      Int
+  deviceId    String?  // Optional: which device last synced
+  lastPushAt  DateTime?
+  lastPullAt  DateTime?
+  lastSeq     BigInt?  // Optional sequence for ordering
+  updatedAt   DateTime @updatedAt
+
+  @@unique([shopId])
+  @@map("sync_metadata")
+}

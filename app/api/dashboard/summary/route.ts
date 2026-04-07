@@ -3,26 +3,23 @@ import { prisma } from "@/lib/prisma";
 import { requireShopId } from "@/lib/shop-context";
 import { getPayloadFromRequest } from "@/lib/auth";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(request: NextRequest) {
   try {
     const payload = await getPayloadFromRequest(request);
     const scopeParam = request.nextUrl.searchParams.get("scope");
     const scopeCookie = (request as Request & { cookies?: { get: (n: string) => { value?: string } } }).cookies?.get?.("scope")?.value;
     const scope = scopeParam || scopeCookie;
-    const isOwnerCombined = scope === "combined" && payload && ["OWNER", "SUPER_ADMIN"].includes(payload.role);
+    const isOwnerCombined = scope === "combined" && payload && payload.role === "OWNER";
 
     let shopIds: number[];
     if (isOwnerCombined) {
-      if (payload!.role === "SUPER_ADMIN") {
-        const all = await prisma.shop.findMany({ where: { isActive: true }, select: { id: true } });
-        shopIds = all.map((s) => s.id);
-      } else {
-        const owned = await prisma.shop.findMany({
-          where: { ownerId: payload!.userId, isActive: true },
-          select: { id: true },
-        });
-        shopIds = owned.length > 0 ? owned.map((s) => s.id) : [payload!.shopId];
-      }
+      const owned = await prisma.shop.findMany({
+        where: { ownerId: payload!.userId, isActive: true },
+        select: { id: true },
+      });
+      shopIds = owned.length > 0 ? owned.map((s) => s.id) : [payload!.shopId];
     } else {
       const shopId = await requireShopId(request);
       shopIds = [shopId];

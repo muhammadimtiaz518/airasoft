@@ -1,8 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireShopId } from "@/lib/shop-context";
+import { getPayloadFromRequest } from "@/lib/auth";
 import { requireOwner } from "@/lib/staff-security";
 import { logActivity } from "@/lib/activity-logger";
+import { isDayClosed, canUnlockClosedDay } from "@/lib/daily-closing";
+import { isStaff } from "@/lib/staff-mode";
+
+export const dynamic = "force-dynamic";
 
 export async function GET(
   request: NextRequest,
@@ -13,6 +18,14 @@ export async function GET(
     const id = Number((await params).id);
     if (!Number.isInteger(id) || id < 1) {
       return NextResponse.json({ error: "Invalid sale id" }, { status: 400 });
+    }
+
+    const strictPayload = await getPayloadFromRequest(request);
+    if (strictPayload && isStaff(strictPayload.role)) {
+      return NextResponse.json(
+        { error: `Use GET /api/sales/history/${id}` },
+        { status: 403 }
+      );
     }
 
     const sale = await prisma.sale.findFirst({
@@ -41,8 +54,13 @@ export async function GET(
       select: { id: true, tokenNumber: true, status: true, campaign: { select: { name: true, endDate: true } } },
     });
 
+    const saleDate = new Date(sale.date);
+    saleDate.setHours(0, 0, 0, 0);
+    const dayClosed = await isDayClosed(shopId, saleDate);
+
     return NextResponse.json({
       ...sale,
+      dayClosed,
       luckyDrawToken: luckyDrawToken
         ? {
             tokenNumber: luckyDrawToken.tokenNumber,
@@ -69,6 +87,11 @@ export async function DELETE(
   try {
     const { userId } = await requireOwner(request);
     const shopId = await requireShopId(request);
+    const payload = await getPayloadFromRequest(request);
+    const { blockIfDemoWrites } = await import("@/lib/demo-shop-restrictions");
+    const demoBlock = await blockIfDemoWrites(shopId, payload);
+    if (demoBlock) return demoBlock;
+
     const id = Number((await params).id);
     if (!id) {
       return NextResponse.json({ error: "Invalid sale id" }, { status: 400 });
@@ -80,6 +103,16 @@ export async function DELETE(
     });
     if (!sale) {
       return NextResponse.json({ error: "Sale not found" }, { status: 404 });
+    }
+
+    const saleDate = new Date(sale.date);
+    saleDate.setHours(0, 0, 0, 0);
+    const closed = await isDayClosed(shopId, saleDate);
+    if (closed && !canUnlockClosedDay(payload?.role)) {
+      return NextResponse.json(
+        { error: "This day is closed. Only admin can edit or delete invoices for closed days." },
+        { status: 403 }
+      );
     }
 
     const ldToken = await prisma.luckyToken.findFirst({

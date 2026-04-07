@@ -6,6 +6,8 @@ import { isOwnerOrManager } from "@/lib/staff-permissions";
 import { getStaffSettings } from "@/lib/staff-settings";
 
 // PATCH /api/stock-audit/[id]/items/[itemId]/issues/[issueId] - resolve issue
+export const dynamic = "force-dynamic";
+
 export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string; itemId: string; issueId: string }> }

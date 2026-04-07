@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { SidebarNav } from "./SidebarNav";
 import { STAFF_MENU_ITEMS } from "./menu-constants";
 
-export function StaffSidebar() {
+export function StaffSidebar({ navExpanded = false }: { navExpanded?: boolean }) {
   const [enabledFeatures, setEnabledFeatures] = useState<Set<string> | null>(null);
 
   useEffect(() => {
@@ -25,6 +25,7 @@ export function StaffSidebar() {
       homeHref="/pos"
       homeLabel="Airasoft"
       enabledFeatures={enabledFeatures}
+      expanded={navExpanded}
     />
   );
 }

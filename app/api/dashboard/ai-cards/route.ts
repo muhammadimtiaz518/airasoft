@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireShopId } from "@/lib/shop-context";
 
+export const dynamic = "force-dynamic";
+
 export type AICard = {
   id: string;
   type: "HIGH_DEMAND" | "LOW_PROFIT" | "DEAD_STOCK" | "PRICE_INCREASE";
@@ -66,10 +68,10 @@ export async function GET(request: NextRequest) {
         }),
       ]);
 
-    const sales7Map = new Map(sales7ByVariant.map((s) => [s.variantId!, s._count.id]));
-    const sales30Map = new Map(sales30ByVariant.map((s) => [s.variantId!, s._count.id]));
-    const stockMap = new Map(stockByVariant.map((s) => [s.variantId, s._count.id]));
-    const profitMap = new Map(
+    const sales7Map = new Map<number, number>(sales7ByVariant.map((s) => [s.variantId!, s._count.id]));
+    const sales30Map = new Map<number, number>(sales30ByVariant.map((s) => [s.variantId!, s._count.id]));
+    const stockMap = new Map<number, number>(stockByVariant.map((s) => [s.variantId, s._count.id]));
+    const profitMap = new Map<number, number>(
       profitByVariant.map((p) => [
         p.variantId!,
         (p._sum.salePrice ?? 0) - (p._sum.costPrice ?? 0),

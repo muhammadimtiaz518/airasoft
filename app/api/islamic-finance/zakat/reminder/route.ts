@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { requireShopId } from "@/lib/shop-context";
 import { getPayloadFromRequest } from "@/lib/auth";
 
+export const dynamic = "force-dynamic";
+
 const MONTH_NAMES: Record<string, number> = {
   Muharram: 1, Safar: 2, "Rabi al-Awwal": 3, "Rabi al-Thani": 4,
   Jumada: 5, "Jumada al-Thani": 6, Rajab: 7, Shaban: 8,
@@ -15,7 +17,7 @@ export async function GET(request: NextRequest) {
   try {
     const shopId = await requireShopId(request);
     const payload = await getPayloadFromRequest(request);
-    if (!payload || !["OWNER", "SUPER_ADMIN", "SHOP_ADMIN"].includes(payload.role)) {
+    if (!payload || !["OWNER", "MANAGER", "SHOP_ADMIN"].includes(payload.role)) {
       return NextResponse.json({ show: false });
     }
 

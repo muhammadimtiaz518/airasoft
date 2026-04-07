@@ -2,25 +2,52 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireShopId } from "@/lib/shop-context";
 import { requireOwner } from "@/lib/staff-security";
+import { decryptBackup } from "@/lib/backup-crypto";
+import { getPayloadFromRequest } from "@/lib/auth";
+import { blockIfDemoWrites } from "@/lib/demo-shop-restrictions";
+
+export const dynamic = "force-dynamic";
 
 /**
  * POST /api/backup/restore
  * Restore from backup JSON. Owner only. Replaces existing records safely.
- * Body: { backup: object } - the backup JSON object.
+ * Body: { backup: object } or { backup: { encrypted: true, data: base64 }, password: string }.
  */
 export async function POST(request: NextRequest) {
   try {
     await requireOwner(request);
     const shopId = await requireShopId(request);
+    const jwtPayload = await getPayloadFromRequest(request);
+    const demoBlock = await blockIfDemoWrites(shopId, jwtPayload);
+    if (demoBlock) return demoBlock;
 
     const body = await request.json();
-    const backup = body.backup;
+    let backup = body.backup;
 
     if (!backup || typeof backup !== "object") {
       return NextResponse.json(
         { error: "Invalid backup: expected { backup: object }" },
         { status: 400 }
       );
+    }
+
+    if (backup.encrypted === true && typeof backup.data === "string") {
+      const password = typeof body.password === "string" ? body.password.trim() : "";
+      if (!password) {
+        return NextResponse.json(
+          { error: "Password is required to restore an encrypted backup." },
+          { status: 400 }
+        );
+      }
+      try {
+        const decrypted = decryptBackup(backup.data, password);
+        backup = JSON.parse(decrypted);
+      } catch {
+        return NextResponse.json(
+          { error: "Invalid password or corrupted encrypted backup." },
+          { status: 400 }
+        );
+      }
     }
 
     if (backup.shopId && Number(backup.shopId) !== shopId) {

@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
+export const dynamic = "force-dynamic";
+
 /**
  * GET /api/cloud/send?shopId=xxx
  * Sends shop data for pull. For now, returns empty structure.

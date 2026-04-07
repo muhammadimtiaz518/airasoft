@@ -2,51 +2,147 @@
   "name": "airasoft",
   "version": "0.1.0",
   "private": true,
+  "main": "electron.js",
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
+    "postinstall": "prisma generate",
+    "dev": "tsx server.ts",
+    "dev:local": "HOSTNAME=127.0.0.1 PORT=3000 tsx server.ts",
+    "dev:next-only": "next dev -H 127.0.0.1 -p 3000",
+    "dev:lan": "HOSTNAME=0.0.0.0 PORT=3000 tsx server.ts",
+    "build": "next build && npm run build:server",
+    "build:server": "tsc -p tsconfig.server.json",
+    "start": "NODE_ENV=production tsx server.ts",
+    "start:server": "NODE_ENV=production node dist-server/server.js",
+    "start:next": "next start -H 0.0.0.0 -p 3000",
     "lint": "next lint",
+    "postbuild": "node scripts/prepare-standalone.js",
+    "desktop": "npm run db:generate && node scripts/generate-init-sqlite.js && npm run build && electron-builder --win",
+    "android": "npm run build && npx cap sync android && node scripts/build-android-apk.js",
+    "android:init": "npx cap add android",
+    "android:open": "npx cap open android",
+    "dist": "npm run db:generate && node scripts/generate-init-sqlite.js && npm run build && electron-builder",
+    "electron": "electron .",
+    "electron:only": "node scripts/electron-only.cjs",
+    "pack": "npm run db:generate && node scripts/generate-init-sqlite.js && npm run build && electron-builder --win",
     "db:seed": "npx tsx prisma/seed.ts",
     "db:seed-plans": "npx tsx prisma/seed-plans.ts",
     "db:seed-plan-features": "npx tsx prisma/seed-plan-features.ts",
     "db:seed-features": "npx tsx prisma/seed-features.ts",
     "db:migrate": "npx prisma migrate deploy",
+    "db:generate": "npx prisma generate && node -e \"process.env.DATABASE_URL='file:./database.db'; require('child_process').execSync('npx prisma generate --schema=prisma/schema-sqlite.prisma', {stdio:'inherit'})\"",
     "report:sidebar": "node scripts/sidebar-module-report.mjs"
   },
   "prisma": {
     "seed": "npx tsx prisma/seed.ts"
   },
   "dependencies": {
+    "@prisma/adapter-better-sqlite3": "^7.5.0",
     "@prisma/adapter-pg": "^7.4.2",
-    "@prisma/client": "^7.4.2",
+    "@prisma/client": "^7.6.0",
     "@types/qrcode": "^1.5.6",
     "@vladmandic/face-api": "^1.7.15",
+    "@zxing/browser": "^0.1.5",
+    "adm-zip": "^0.5.16",
+    "archiver": "^7.0.1",
     "bcryptjs": "^2.4.3",
+    "better-sqlite3": "^12.6.2",
+    "better-sqlite3-multiple-ciphers": "^12.6.2",
     "canvas-confetti": "^1.9.4",
+    "detect-port": "^2.1.0",
     "dotenv": "^17.3.1",
     "face-api.js": "^0.22.2",
+    "firebase": "^12.11.0",
+    "firebase-admin": "^13.7.0",
     "html5-qrcode": "^2.3.8",
     "jose": "^5.10.0",
     "lucide-react": "^0.577.0",
-    "next": "14.2.18",
+    "next": "15.5.12",
     "pg": "^8.19.0",
-    "prisma": "^7.4.2",
     "qrcode": "^1.5.4",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "server-only": "^0.0.1",
+    "socket.io": "^4.8.3",
+    "socket.io-client": "^4.8.3",
+    "tsx": "^4.21.0"
+  },
+  "overrides": {
+    "lodash": "4.17.23",
+    "glob": "10.5.0",
+    "tar": "7.5.11",
+    "@tootallnate/once": "3.0.1",
+    "hono": "4.12.5",
+    "@hono/node-server": "1.19.10",
+    "node-fetch": "2.6.7"
   },
   "devDependencies": {
+    "@capacitor/android": "^8.0.0",
+    "@capacitor/cli": "^8.2.0",
+    "@types/archiver": "^7.0.0",
     "@types/bcryptjs": "^2.4.6",
     "@types/node": "^20",
     "@types/react": "^18",
     "@types/react-dom": "^18",
     "autoprefixer": "^10.4.20",
+    "electron": "^35.7.5",
+    "electron-builder": "^26.8.1",
     "eslint": "^8",
-    "eslint-config-next": "14.2.18",
+    "eslint-config-next": "15.5.12",
+    "local-ssl-proxy": "^2.0.5",
     "postcss": "^8",
+    "prisma": "^7.6.0",
     "tailwindcss": "^3.4.1",
-    "tsx": "^4.21.0",
     "typescript": "^5"
+  },
+  "capacitor": {
+    "appId": "com.airasoft.pos",
+    "appName": "Airasoft POS"
+  },
+  "build": {
+    "appId": "com.airasoft.pos",
+    "productName": "Airasoft POS",
+    "publish": null,
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "electron.js",
+      "electron/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "dist-server",
+        "to": "dist-server",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": ".next/standalone",
+        "to": "app",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": ".next/static",
+        "to": "app/.next/static",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Airasoft POS",
+      "artifactName": "Airasoft Setup.${ext}"
+    }
   }
 }

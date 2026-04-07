@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getPayloadFromRequest } from "@/lib/auth";
 
+export const dynamic = "force-dynamic";
+
 /** GET - List shops for current user. Owner sees their shops; staff sees their single shop. */
 export async function GET(request: NextRequest) {
   try {

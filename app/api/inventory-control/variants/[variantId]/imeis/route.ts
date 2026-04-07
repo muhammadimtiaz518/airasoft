@@ -5,6 +5,8 @@ import { isOwnerOrManager } from "@/lib/staff-permissions";
 import { getPayloadFromRequest } from "@/lib/auth";
 
 // GET /api/inventory-control/variants/[variantId]/imeis - IMEI list for mismatch investigation
+export const dynamic = "force-dynamic";
+
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ variantId: string }> }

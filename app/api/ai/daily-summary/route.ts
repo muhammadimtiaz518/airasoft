@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { requireShopId } from "@/lib/shop-context";
 import { runAIBrain } from "@/lib/ai-brain";
 
+export const dynamic = "force-dynamic";
+
 /**
  * Daily Business Summary Report
  * GET /api/ai/daily-summary

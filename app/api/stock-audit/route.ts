@@ -2,9 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireShopId } from "@/lib/shop-context";
 import { getPayloadFromRequest } from "@/lib/auth";
-import { requireOwner } from "@/lib/staff-security";
 import { isOwnerOrManager } from "@/lib/staff-permissions";
 import { getStaffSettings } from "@/lib/staff-settings";
+import { getStaffControls } from "@/lib/staff-controls";
+import { emitShopDashboardUpdate } from "@/lib/socket-io-server";
+
+export const dynamic = "force-dynamic";
 
 const AUDIT_TYPES = ["NEW_STOCK", "USED_STOCK", "FULL_STOCK"] as const;
 
@@ -61,14 +64,17 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// POST /api/stock-audit - owner creates audit task
+// POST /api/stock-audit — owner/manager creates audit task
 export async function POST(request: NextRequest) {
   try {
-    await requireOwner(request);
     const shopId = await requireShopId(request);
+    const payload = await getPayloadFromRequest(request);
+    if (!payload || !isOwnerOrManager(payload.role)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
 
     const body = await request.json();
-    const { staffId, auditType, date } = body;
+    const { staffId, auditType, date, lockDashboard: lockRaw } = body;
 
     if (!staffId || !auditType || !date) {
       return NextResponse.json(
@@ -91,6 +97,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Staff not found" }, { status: 404 });
     }
 
+    const lockDashboard = Boolean(lockRaw);
+
     const task = await prisma.stockAuditTask.create({
       data: {
         shopId,
@@ -98,22 +106,35 @@ export async function POST(request: NextRequest) {
         auditType,
         date: new Date(date),
         status: "PENDING",
+        lockDashboard,
       },
       include: {
         staff: { select: { id: true, username: true, name: true } },
       },
     });
 
+    emitShopDashboardUpdate(shopId, { type: "AUDIT", data: task });
+
+    if (lockDashboard) {
+      const controls = await getStaffControls(shopId);
+      if (controls.enableNotifications) {
+        await prisma.staffNotification.create({
+          data: {
+            staffId: staff.id,
+            type: "AUDIT_ALERT",
+            title: "Audit required",
+            message: `Complete ${auditType.replace(/_/g, " ")} audit`,
+            link: `/stock-audit/${task.id}`,
+          },
+        });
+        emitShopDashboardUpdate(shopId, { type: "NOTIFICATION", data: { staffId: staff.id } });
+      }
+    }
+
     return NextResponse.json(task);
   } catch (error) {
     if ((error as Error).message === "UNAUTHORIZED") {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-    if ((error as Error).message === "FORBIDDEN_OWNER_ONLY") {
-      return NextResponse.json(
-        { error: "Only owners can assign audit tasks." },
-        { status: 403 }
-      );
     }
     console.error("[Stock Audit POST]", error);
     return NextResponse.json({ error: "Failed to create audit task" }, { status: 500 });

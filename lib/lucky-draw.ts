@@ -1,7 +1,5 @@
-import type { PrismaClient } from "@/app/generated/prisma/client";
-
 type Tx = Omit<
-  PrismaClient,
+  typeof import("@/lib/prisma").prisma,
   "$connect" | "$disconnect" | "$on" | "$transaction" | "$use" | "$extends"
 >;
 

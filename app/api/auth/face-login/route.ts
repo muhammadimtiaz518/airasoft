@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { Prisma } from "@/app/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
-import { createToken, TOKEN_NAME, COOKIE_MAX_AGE } from "@/lib/auth";
+import { computeSessionIsDemo, createToken, TOKEN_NAME, COOKIE_MAX_AGE } from "@/lib/auth";
+import { resolveStaffFeaturePermissions } from "@/lib/staff-feature-permissions";
+import { recordStaffDevicePresenceOnLogin } from "@/lib/staff-device-presence";
+
+export const dynamic = "force-dynamic";
 
 const FACE_MATCH_THRESHOLD = 0.6;
 
@@ -18,7 +21,7 @@ function euclideanDistance(a: number[], b: number[]): number {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { faceDescriptor } = body;
+    const { faceDescriptor, deviceId: faceDeviceId, deviceLabel: faceDeviceLabel } = body;
 
     if (!Array.isArray(faceDescriptor) || faceDescriptor.length !== 128) {
       return NextResponse.json(
@@ -29,7 +32,7 @@ export async function POST(request: NextRequest) {
 
     const users = await prisma.user.findMany({
       where: {
-        faceData: { not: Prisma.DbNull },
+        faceData: { not: null },
         status: "ACTIVE",
       },
       include: { shop: true },
@@ -67,6 +70,7 @@ export async function POST(request: NextRequest) {
       shopId: user.shopId,
       username: user.username,
       role: user.role,
+      isDemo: computeSessionIsDemo(user, user.shop),
     });
 
     const now = new Date();
@@ -80,10 +84,19 @@ export async function POST(request: NextRequest) {
       },
     }).catch(() => {});
 
+    const permissions = await resolveStaffFeaturePermissions(
+      user.shopId,
+      user.role,
+      user.staffFeaturePermissions
+    );
+
     const response = NextResponse.json({
       success: true,
       shop: { id: user.shop.id, name: user.shop.name },
       role: user.role,
+      token,
+      permissions,
+      permissionsVersion: 1,
     });
     response.cookies.set(TOKEN_NAME, token, {
       httpOnly: true,
@@ -92,6 +105,15 @@ export async function POST(request: NextRequest) {
       maxAge: COOKIE_MAX_AGE,
       path: "/",
     });
+
+    await recordStaffDevicePresenceOnLogin(
+      request,
+      user.shopId,
+      user.id,
+      user.role,
+      faceDeviceId,
+      faceDeviceLabel
+    ).catch(() => {});
 
     return response;
   } catch (error) {

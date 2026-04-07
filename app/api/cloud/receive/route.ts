@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
+export const dynamic = "force-dynamic";
+
 /**
  * POST /api/cloud/receive
  * Receives pushed data from another instance. For now, just acknowledges.

@@ -7,6 +7,8 @@ import { requireOwner } from "@/lib/staff-security";
 import { isImeiBlacklisted } from "@/lib/security";
 import { logActivity } from "@/lib/activity-logger";
 
+export const dynamic = "force-dynamic";
+
 type ProductLineInput = {
   id: string;
   variantId: number;

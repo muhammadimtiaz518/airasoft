@@ -1,11 +1,11 @@
 "use client";
 
-import React, { useState } from "react";
-import { CalculatorPopup } from "./CalculatorPopup";
-import { KhataPopup } from "./KhataPopup";
+import React from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 
-const btnClass =
-  "w-14 h-14 rounded-full bg-slate-900 text-white flex items-center justify-center shadow-lg hover:bg-slate-800 active:scale-95 transition-all";
+const iconBtnClass =
+  "w-14 h-14 rounded-full bg-slate-900 text-white flex items-center justify-center shadow-lg hover:bg-slate-800 hover:scale-105 active:scale-95 transition-all duration-200 flex-shrink-0";
 
 /** Calculator icon (Heroicons style) */
 function CalculatorIcon({ className }: { className?: string }) {
@@ -45,37 +45,43 @@ function KhataIcon({ className }: { className?: string }) {
   );
 }
 
+function ToolButton({
+  href,
+  label,
+  icon: Icon,
+}: {
+  href: string;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}) {
+  return (
+    <Link
+      href={href}
+      className="group relative flex items-center justify-end gap-2 no-underline"
+      aria-label={label}
+    >
+      <span className="absolute right-full mr-2 px-3 py-1.5 text-sm font-medium text-slate-700 bg-white border border-slate-200 rounded-lg shadow-lg opacity-0 pointer-events-none whitespace-nowrap transition-opacity duration-200 group-hover:opacity-100">
+        {label}
+      </span>
+      <span className={iconBtnClass}>
+        <Icon className="w-7 h-7" />
+      </span>
+    </Link>
+  );
+}
+
 export function FloatingTools() {
-  const [calculatorOpen, setCalculatorOpen] = useState(false);
-  const [khataOpen, setKhataOpen] = useState(false);
+  const pathname = usePathname();
+  const isAdminRoute = pathname?.startsWith("/admin") ?? false;
+  if (isAdminRoute) return null;
 
   return (
-    <>
-      <div
-        className="fixed flex flex-col gap-3 z-[9997]"
-        style={{ bottom: 20, right: 20 }}
-      >
-        <button
-          type="button"
-          onClick={() => setCalculatorOpen(true)}
-          className={btnClass}
-          title="Calculator"
-          aria-label="Open calculator"
-        >
-          <CalculatorIcon className="w-7 h-7" />
-        </button>
-        <button
-          type="button"
-          onClick={() => setKhataOpen(true)}
-          className={btnClass}
-          title="Digital Khata Pro"
-          aria-label="Open khata"
-        >
-          <KhataIcon className="w-7 h-7" />
-        </button>
-      </div>
-      {calculatorOpen && <CalculatorPopup onClose={() => setCalculatorOpen(false)} />}
-      {khataOpen && <KhataPopup onClose={() => setKhataOpen(false)} />}
-    </>
+    <div
+      className="fixed bottom-6 right-6 z-[9997] flex flex-col gap-3 p-2 rounded-2xl bg-white/95 border border-slate-200/80 shadow-xl backdrop-blur-sm"
+      style={{ boxShadow: "0 10px 40px -10px rgba(0,0,0,0.15), 0 0 0 1px rgba(0,0,0,0.04)" }}
+    >
+      <ToolButton href="/tools/calculator" label="Calculator" icon={CalculatorIcon} />
+      <ToolButton href="/tools/khata" label="KhataBook" icon={KhataIcon} />
+    </div>
   );
 }

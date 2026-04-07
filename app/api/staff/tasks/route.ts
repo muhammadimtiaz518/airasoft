@@ -5,6 +5,10 @@ import { getPayloadFromRequest } from "@/lib/auth";
 import { requireOwner } from "@/lib/staff-security";
 import { isOwnerOrManager } from "@/lib/staff-permissions";
 import { getStaffSettings } from "@/lib/staff-settings";
+import { getStaffControls } from "@/lib/staff-controls";
+import { emitShopDashboardUpdate } from "@/lib/socket-io-server";
+
+export const dynamic = "force-dynamic";
 
 const TASK_TYPES = ["AUDIT_NEW_STOCK", "AUDIT_USED_STOCK", "CHECK_SUPPLIER_DELIVERY", "CALL_DEALER", "OTHER"] as const;
 
@@ -56,7 +60,7 @@ export async function POST(request: NextRequest) {
     const staffSettings = await getStaffSettings(shopId);
     if (!staffSettings.allowStaffTaskAssignment) {
       return NextResponse.json(
-        { error: "Staff task assignment is disabled. Enable in Settings → Staff Permissions." },
+        { error: "Staff task assignment is disabled. Enable in Staff → Permissions." },
         { status: 403 }
       );
     }
@@ -97,6 +101,22 @@ export async function POST(request: NextRequest) {
       },
       include: { staff: { select: { id: true, username: true, name: true } } },
     });
+
+    emitShopDashboardUpdate(shopId, { type: "TASK", data: task });
+
+    const controls = await getStaffControls(shopId);
+    if (controls.enableNotifications) {
+      await prisma.staffNotification.create({
+        data: {
+          staffId: staff.id,
+          type: "TASK_ASSIGNED",
+          title: "New task assigned",
+          message: String(title).trim().slice(0, 500),
+          link: "/mobile/tasks",
+        },
+      });
+      emitShopDashboardUpdate(shopId, { type: "NOTIFICATION", data: { staffId: staff.id } });
+    }
 
     return NextResponse.json(task);
   } catch (error) {

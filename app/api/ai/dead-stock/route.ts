@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireShopId } from "@/lib/shop-context";
 
+export const dynamic = "force-dynamic";
+
 /**
  * GET /api/ai/dead-stock
  * Products not sold in last N days (default 30).
@@ -24,7 +26,7 @@ export async function GET(request: NextRequest) {
       select: { variantId: true },
       distinct: ["variantId"],
     });
-    const soldIds = new Set(soldVariants.map((v) => v.variantId));
+    const soldIds = new Set(soldVariants.map((v: { variantId: number }) => v.variantId));
 
     const inStockByVariant = await prisma.inventoryItem.groupBy({
       by: ["variantId"],
@@ -32,8 +34,9 @@ export async function GET(request: NextRequest) {
       _count: { id: true },
     });
 
-    const deadVariants = inStockByVariant.filter((v) => !soldIds.has(v.variantId));
-    const variantIds = deadVariants.map((v) => v.variantId);
+    type StockByVariant = { variantId: number; _count: { id: number } };
+    const deadVariants = inStockByVariant.filter((v: StockByVariant) => !soldIds.has(v.variantId));
+    const variantIds = deadVariants.map((v: StockByVariant) => v.variantId);
 
     if (variantIds.length === 0) {
       return NextResponse.json({
@@ -52,8 +55,8 @@ export async function GET(request: NextRequest) {
       },
     });
 
-    const countMap = new Map(deadVariants.map((v) => [v.variantId, v._count.id]));
-    const models = variants.map((v) => ({
+    const countMap = new Map(deadVariants.map((v: StockByVariant) => [v.variantId, v._count.id]));
+    const models = variants.map((v: { id: number; sku: string; product: { name: string } }) => ({
       variantId: v.id,
       model: `${v.product.name} — ${v.sku}`,
       stockQty: countMap.get(v.id) ?? 0,

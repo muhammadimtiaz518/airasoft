@@ -3,6 +3,8 @@ import { requireShopId } from "@/lib/shop-context";
 import { getStaffControls } from "@/lib/staff-controls";
 
 // GET /api/staff/controls - Get staff control flags (for UI)
+export const dynamic = "force-dynamic";
+
 export async function GET(request: NextRequest) {
   try {
     const shopId = await requireShopId(request);

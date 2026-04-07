@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { MenuItem } from "./menu-constants";
+import { AirasoftLogo } from "@/components/AirasoftLogo";
 
 function Icon({ path, className }: { path: string; className?: string }) {
   return (
@@ -17,12 +18,15 @@ export function SidebarNav({
   homeHref,
   homeLabel = "Airasoft",
   enabledFeatures,
+  /** When true (e.g. mobile drawer), show labels always and larger touch targets */
+  expanded = false,
 }: {
   items: MenuItem[];
   homeHref: string;
   homeLabel?: string;
   /** When set, items with featureCode are hidden if not in this set (shop/staff sidebars) */
   enabledFeatures?: Set<string> | null;
+  expanded?: boolean;
 }) {
   const pathname = usePathname();
 
@@ -37,12 +41,16 @@ export function SidebarNav({
     <>
       <Link
         href={homeHref}
-        className="p-4 border-b border-slate-200 shrink-0 flex items-center gap-3 min-w-0"
+        className={`p-4 border-b border-slate-200 shrink-0 flex items-center gap-3 min-w-0 ${expanded ? "min-h-[52px]" : "group"}`}
       >
-        <span className="w-8 h-8 shrink-0 rounded-lg bg-slate-800 flex items-center justify-center">
-          <span className="text-white text-sm font-bold">A</span>
-        </span>
-        <span className="text-base font-semibold text-slate-800 whitespace-nowrap overflow-hidden max-w-0 opacity-0 group-hover:max-w-[140px] group-hover:opacity-100 transition-all duration-300">
+        <AirasoftLogo size={32} />
+        <span
+          className={`text-base font-semibold text-slate-800 whitespace-nowrap overflow-hidden transition-all duration-300 ${
+            expanded
+              ? "max-w-[200px] opacity-100"
+              : "max-w-0 opacity-0 group-hover:max-w-[140px] group-hover:opacity-100"
+          }`}
+        >
           {homeLabel}
         </span>
       </Link>
@@ -80,24 +88,34 @@ export function SidebarNav({
               <Link
                 href={item.href}
                 title={item.label}
-                className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors min-w-0 justify-center group-hover:justify-start ${
+                className={`flex items-center gap-3 px-3 rounded-lg text-sm font-medium transition-colors min-w-0 ${
+                  expanded ? "py-3 min-h-[44px] justify-start" : "py-2.5 justify-center group-hover:justify-start"
+                } ${
                   isActive
                     ? "bg-slate-200 text-slate-900"
                     : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                 }`}
               >
                 <Icon path={item.icon} className="w-5 h-5 shrink-0" />
-                <span className="whitespace-nowrap overflow-hidden max-w-0 opacity-0 group-hover:max-w-[120px] group-hover:opacity-100 transition-all duration-300">
+                <span
+                  className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${
+                    expanded
+                      ? "max-w-[200px] opacity-100"
+                      : "max-w-0 opacity-0 group-hover:max-w-[120px] group-hover:opacity-100"
+                  }`}
+                >
                   {item.label}
                 </span>
               </Link>
               {hasChildren && (
-                <div className="hidden group-hover:block ml-8 space-y-0.5">
+                <div className={`ml-8 space-y-0.5 ${expanded ? "block" : "hidden group-hover:block"}`}>
                   {children.map((c) => (
                     <Link
                       key={c.href}
                       href={c.href}
-                      className={`block px-2 py-1.5 rounded text-xs font-medium truncate ${
+                      className={`block px-2 rounded text-xs font-medium truncate ${
+                        expanded ? "py-2.5 min-h-[40px] flex items-center" : "py-1.5"
+                      } ${
                         pathname === c.href
                           ? "bg-slate-200 text-slate-900"
                           : "text-slate-500 hover:text-slate-700 hover:bg-slate-100"

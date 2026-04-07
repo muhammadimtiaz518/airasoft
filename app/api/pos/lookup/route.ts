@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireShopId } from "@/lib/shop-context";
-import { getStaffSettings } from "@/lib/staff-settings";
 import { requireFeature } from "@/lib/shop-features";
 import { getPayloadFromRequest } from "@/lib/auth";
-import { isOwner } from "@/lib/staff-security";
+import {
+  requirePosAccess,
+  resolveStaffFeaturePermissionsForUserId,
+} from "@/lib/staff-feature-permissions";
+
+export const dynamic = "force-dynamic";
 
 const IMEI_REGEX = /^[0-9]{15}$/;
 
@@ -18,10 +22,15 @@ export async function GET(request: NextRequest) {
     const shopId = await requireShopId(request);
     const featureErr = await requireFeature(shopId, "POS");
     if (featureErr) return featureErr;
+    const posErr = await requirePosAccess(request, shopId);
+    if (posErr) return posErr;
     const payload = await getPayloadFromRequest(request);
-    const staffSettings = await getStaffSettings(shopId);
-    const hideCost = !isOwner(payload?.role);
-    const showSalePrice = isOwner(payload?.role) || staffSettings.allowStaffViewSalePrice;
+    const perms = payload
+      ? await resolveStaffFeaturePermissionsForUserId(payload.userId, shopId)
+      : null;
+    const priceView = perms?.priceView ?? false;
+    const hideCost = !priceView;
+    const showSalePrice = priceView;
 
     const { searchParams } = new URL(request.url);
     const code = searchParams.get("code")?.trim();
@@ -93,7 +102,73 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "IMEI not found", found: false }, { status: 404 });
     }
 
-    // 2. Barcode/SKU lookup - try exact SKU first, then contains
+    // 2. Accessory by barcode (exact match on AccessoryProduct.barcode)
+    const accByBarcode = await prisma.accessoryProduct.findFirst({
+      where: {
+        shopId,
+        barcode: { equals: code, mode: "insensitive" },
+      },
+    });
+    if (accByBarcode) {
+      if (accByBarcode.stockQuantity < 1) {
+        return NextResponse.json({ error: "Out of stock", found: false }, { status: 404 });
+      }
+      return NextResponse.json({
+        found: true,
+        type: "accessory",
+        item: {
+          id: accByBarcode.id,
+          name: accByBarcode.name,
+          salePrice: accByBarcode.salePrice,
+          purchasePrice: hideCost ? undefined : accByBarcode.purchasePrice,
+          stockQuantity: accByBarcode.stockQuantity,
+        },
+      });
+    }
+
+    // 3. Phone variant by ProductVariant.barcode → first IN_STOCK unit
+    const variantByBarcode = await prisma.productVariant.findFirst({
+      where: {
+        barcode: { equals: code, mode: "insensitive" },
+        product: { shopId },
+      },
+      include: {
+        product: { select: { name: true, brand: { select: { name: true } } } },
+      },
+    });
+    if (variantByBarcode) {
+      const itemInStock = await prisma.inventoryItem.findFirst({
+        where: { shopId, variantId: variantByBarcode.id, status: "IN_STOCK" },
+      });
+      if (itemInStock) {
+        const v = variantByBarcode;
+        const brandName = v.product.brand?.name ?? "";
+        const fallback = v.defaultSalePrice ?? 0;
+        let salePrice = fallback;
+        if (customerType === "DEALER") {
+          salePrice = v.vipDealerPrice ?? v.dealerPrice ?? fallback;
+        } else {
+          salePrice = v.walkInPrice ?? fallback;
+        }
+        const costPrice = itemInStock.purchasePrice;
+        const price = Number(salePrice);
+        const item: Record<string, unknown> = {
+          id: itemInStock.id,
+          imei: itemInStock.imei,
+          productName: `${v.product.name} — ${v.sku}`,
+          model: `${v.product.name} — ${v.sku}`,
+          brandName,
+          price: showSalePrice ? price : null,
+          costPrice: hideCost ? undefined : costPrice,
+          variantId: itemInStock.variantId,
+          purchasePrice: hideCost ? undefined : costPrice,
+        };
+        return NextResponse.json({ found: true, type: "barcode", item });
+      }
+      return NextResponse.json({ error: "Product not found", found: false }, { status: 404 });
+    }
+
+    // 4. Barcode/SKU lookup - try exact SKU first, then contains
     let itemBySku = await prisma.inventoryItem.findFirst({
       where: {
         shopId,

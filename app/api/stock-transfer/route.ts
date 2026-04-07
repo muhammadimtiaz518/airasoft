@@ -3,16 +3,13 @@ import { prisma } from "@/lib/prisma";
 import { requireShopId } from "@/lib/shop-context";
 import { getPayloadFromRequest } from "@/lib/auth";
 
+export const dynamic = "force-dynamic";
+
 /** GET - List stock transfers (for current shop as from or to) */
 export async function GET(request: NextRequest) {
   try {
     const shopId = await requireShopId(request);
-    const payload = await getPayloadFromRequest(request);
-    const isOwner = payload && ["OWNER", "SUPER_ADMIN", "SHOP_ADMIN"].includes(payload.role);
-
-    const where = isOwner
-      ? { OR: [{ fromShopId: shopId }, { toShopId: shopId }] }
-      : { OR: [{ fromShopId: shopId }, { toShopId: shopId }] };
+    const where = { OR: [{ fromShopId: shopId }, { toShopId: shopId }] };
 
     const transfers = await prisma.stockTransfer.findMany({
       where,
@@ -40,7 +37,7 @@ export async function POST(request: NextRequest) {
   try {
     const shopId = await requireShopId(request);
     const payload = await getPayloadFromRequest(request);
-    if (!payload || !["OWNER", "MANAGER", "SUPER_ADMIN", "SHOP_ADMIN"].includes(payload.role)) {
+    if (!payload || !["OWNER", "MANAGER", "SHOP_ADMIN"].includes(payload.role)) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
@@ -60,7 +57,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "From and to shop must be different" }, { status: 400 });
     }
 
-    const canTransfer = from === shopId || payload.role === "SUPER_ADMIN" || payload.role === "SHOP_ADMIN";
+    const canTransfer = from === shopId || payload.role === "SHOP_ADMIN";
     if (!canTransfer) {
       return NextResponse.json({ error: "You can only initiate transfers from your shop" }, { status: 403 });
     }

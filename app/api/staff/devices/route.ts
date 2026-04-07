@@ -6,6 +6,8 @@ import { isOwnerOrManager } from "@/lib/staff-permissions";
 import { getStaffControls } from "@/lib/staff-controls";
 
 // GET /api/staff/devices - List devices (admin: by staffId, staff: own)
+export const dynamic = "force-dynamic";
+
 export async function GET(request: NextRequest) {
   try {
     const shopId = await requireShopId(request);
@@ -112,6 +114,10 @@ export async function DELETE(request: NextRequest) {
     if (!payload || !isOwnerOrManager(payload.role)) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
+
+    const { blockIfDemoWrites } = await import("@/lib/demo-shop-restrictions");
+    const demoBlock = await blockIfDemoWrites(shopId, payload);
+    if (demoBlock) return demoBlock;
 
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");

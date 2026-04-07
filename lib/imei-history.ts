@@ -1,9 +1,7 @@
-import type { PrismaClient } from "@/app/generated/prisma/client";
-
 export type IMEIEvent = "PURCHASED" | "TESTED" | "REPAIRED" | "SOLD";
 
 export async function recordIMEIHistory(
-  tx: PrismaClient,
+  tx: typeof import("@/lib/prisma").prisma,
   params: {
     imei: string;
     event: IMEIEvent;

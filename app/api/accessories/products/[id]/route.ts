@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireShopId } from "@/lib/shop-context";
+import { getPayloadFromRequest } from "@/lib/auth";
+import { assertStaffFeaturePermission } from "@/lib/staff-feature-permissions";
+
+export const dynamic = "force-dynamic";
 
 export async function GET(
   request: NextRequest,
@@ -29,6 +33,8 @@ export async function PATCH(
 ) {
   try {
     const shopId = await requireShopId(request);
+    const permErr = await assertStaffFeaturePermission(request, shopId, "stockEdit");
+    if (permErr) return permErr;
     const id = Number((await params).id);
     const body = await request.json();
 
@@ -63,6 +69,11 @@ export async function DELETE(
 ) {
   try {
     const shopId = await requireShopId(_request);
+    const payload = await getPayloadFromRequest(_request);
+    const { blockIfDemoWrites } = await import("@/lib/demo-shop-restrictions");
+    const demoBlock = await blockIfDemoWrites(shopId, payload);
+    if (demoBlock) return demoBlock;
+
     const id = Number((await params).id);
     const product = await prisma.accessoryProduct.findFirst({ where: { id, shopId } });
     if (!product) return NextResponse.json({ error: "Not found" }, { status: 404 });

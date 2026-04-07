@@ -2,6 +2,10 @@
 
 import { useState, useRef, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
+import {
+  getOrCreateStaffTrackingDeviceId,
+  getStaffTrackingDeviceLabel,
+} from "@/lib/staff-client-device-id";
 
 const MODEL_PATH = "/face-models/model";
 
@@ -91,7 +95,11 @@ export default function FaceLogin({
       const res = await fetch("/api/auth/face-login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ faceDescriptor: descriptor }),
+        body: JSON.stringify({
+          faceDescriptor: descriptor,
+          deviceId: getOrCreateStaffTrackingDeviceId(),
+          deviceLabel: getStaffTrackingDeviceLabel(),
+        }),
         credentials: "include",
       });
 
@@ -104,8 +112,11 @@ export default function FaceLogin({
       }
 
       setStatus("success");
-      const isOwner = ["OWNER", "SUPER_ADMIN", "SHOP_ADMIN"].includes(data.role ?? "");
-      router.push(isOwner ? "/dashboard" : "/pos");
+      const role = String(data.role ?? "").toUpperCase();
+      if (role === "SUPER_ADMIN") router.push("/admin/dashboard");
+      else if (role === "OWNER" || role === "SHOP_ADMIN") router.push("/dashboard");
+      else if (role === "STAFF") router.push("/staff/pos");
+      else router.push("/staff/dashboard");
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Scan failed");

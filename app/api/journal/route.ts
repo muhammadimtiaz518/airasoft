@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireShopId } from "@/lib/shop-context";
 
+export const dynamic = "force-dynamic";
+
 type LineInput = { accountId: number; debit: number; credit: number };
 
 // POST /api/journal - create journal entry (double-entry)

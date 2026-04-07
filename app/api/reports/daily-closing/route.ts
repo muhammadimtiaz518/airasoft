@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireShopId } from "@/lib/shop-context";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(request: NextRequest) {
   try {
     const shopId = await requireShopId(request);
@@ -68,7 +70,10 @@ export async function GET(request: NextRequest) {
       openingCash = (cashAccount.balance ?? 0) - todayNet;
     }
 
-    const expenses = 0;
+    const expensesRows = await prisma.expense.findMany({
+      where: { shopId, date: { gte: targetDate, lt: nextDate } },
+    });
+    const expenses = expensesRows.reduce((s, e) => s + e.amount, 0);
     const customerPayments = 0;
     const closingCash =
       openingCash + cashCollected + customerPayments - expenses - totalReturns;

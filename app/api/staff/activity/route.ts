@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { requireOwner } from "@/lib/staff-security";
 
 // GET /api/staff/activity - list activity logs (Owner only - dokandar)
+export const dynamic = "force-dynamic";
+
 export async function GET(request: NextRequest) {
   try {
     const { shopId } = await requireOwner(request);

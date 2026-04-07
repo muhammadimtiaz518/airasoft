@@ -4,8 +4,11 @@ import { requireShopId } from "@/lib/shop-context";
 import { getPayloadFromRequest } from "@/lib/auth";
 import { isOwnerOrManager } from "@/lib/staff-permissions";
 import { getStaffControls } from "@/lib/staff-controls";
+import { emitShopDashboardUpdate } from "@/lib/socket-io-server";
 
 // GET /api/staff/notifications - List notifications (staff: own, admin: by staffId)
+export const dynamic = "force-dynamic";
+
 export async function GET(request: NextRequest) {
   try {
     const shopId = await requireShopId(request);
@@ -86,6 +89,8 @@ export async function POST(request: NextRequest) {
         link: link ? String(link) : null,
       },
     });
+
+    emitShopDashboardUpdate(shopId, { type: "NOTIFICATION", data: notification });
 
     return NextResponse.json(notification);
   } catch (error) {

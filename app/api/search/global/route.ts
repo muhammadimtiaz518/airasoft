@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireShopId } from "@/lib/shop-context";
 
+export const dynamic = "force-dynamic";
+
 const LIMIT_PER_CATEGORY = 8;
 const IMEI_REGEX = /^[0-9]{15}$/;
 

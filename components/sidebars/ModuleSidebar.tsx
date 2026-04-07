@@ -28,8 +28,9 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { getModulesForRole, type AppModule } from "@/config/modules";
+import { AirasoftLogo } from "@/components/AirasoftLogo";
 
-const ICON_MAP: Record<string, React.ComponentType<{ className?: string; size?: number }>> = {
+const ICON_MAP: Record<string, React.ComponentType<{ className?: string; size?: number | string }>> = {
   LayoutDashboard,
   ShoppingCart,
   Receipt,
@@ -58,11 +59,23 @@ function ModuleIcon({ icon, className }: { icon: string; className?: string }) {
 }
 
 /** Safe link: logs warning in dev if route is not in known list; never breaks UI */
-function SafeNavLink({ href, label, isActive }: { href: string; label: string; isActive: boolean }) {
+function SafeNavLink({
+  href,
+  label,
+  isActive,
+  isMobile,
+}: {
+  href: string;
+  label: string;
+  isActive: boolean;
+  isMobile?: boolean;
+}) {
   return (
     <Link
       href={href}
-      className={`block px-3 py-2 rounded-lg text-sm transition-colors ${
+      className={`block px-3 rounded-lg text-sm transition-colors ${
+        isMobile ? "py-3 min-h-[44px] flex items-center" : "py-2"
+      } ${
         isActive
           ? "bg-slate-200 text-slate-900 font-medium"
           : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
@@ -73,7 +86,7 @@ function SafeNavLink({ href, label, isActive }: { href: string; label: string; i
   );
 }
 
-export function ModuleSidebar() {
+export function ModuleSidebar({ isMobile = false }: { isMobile?: boolean }) {
   const pathname = usePathname();
   const [role, setRole] = useState<string | null>(null);
   const [enabledFeatures, setEnabledFeatures] = useState<Set<string> | null>(null);
@@ -115,12 +128,11 @@ export function ModuleSidebar() {
     <>
       <Link
         href="/dashboard"
-        className="p-4 border-b border-slate-200 shrink-0 flex items-center gap-3 bg-white"
+        className={`p-4 border-b border-slate-200 shrink-0 flex items-center gap-3 bg-white ${
+          isMobile ? "min-h-[52px]" : ""
+        }`}
       >
-        <span className="w-9 h-9 rounded-lg bg-slate-800 flex items-center justify-center text-white font-bold text-sm">
-          A
-        </span>
-        <span className="font-semibold text-slate-800">Airasoft</span>
+        <AirasoftLogo size={32} showText />
       </Link>
       <nav className="flex-1 overflow-y-auto p-3 space-y-1 min-h-0">
         {modules.map((mod) => {
@@ -132,7 +144,9 @@ export function ModuleSidebar() {
               {mod.items.length === 1 ? (
                 <Link
                   href={mod.items[0].route}
-                  className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                  className={`flex items-center gap-3 px-3 rounded-lg text-sm font-medium transition-colors ${
+                    isMobile ? "py-3 min-h-[44px]" : "py-2.5"
+                  } ${
                     pathname === mod.items[0].route
                       ? "bg-slate-200 text-slate-900"
                       : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
@@ -146,9 +160,9 @@ export function ModuleSidebar() {
                   <button
                     type="button"
                     onClick={() => toggle(mod.id)}
-                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                      isActive ? "bg-slate-200 text-slate-900" : "text-slate-700 hover:bg-slate-100"
-                    }`}
+                    className={`w-full flex items-center gap-3 px-3 rounded-lg text-sm font-medium transition-colors ${
+                      isMobile ? "py-3 min-h-[44px]" : "py-2.5"
+                    } ${isActive ? "bg-slate-200 text-slate-900" : "text-slate-700 hover:bg-slate-100"}`}
                   >
                     <ModuleIcon icon={mod.icon} className="shrink-0 text-slate-500" />
                     <span className="flex-1 text-left truncate">{mod.title}</span>
@@ -170,6 +184,7 @@ export function ModuleSidebar() {
                             href={item.route}
                             label={item.label}
                             isActive={itemActive}
+                            isMobile={isMobile}
                           />
                         );
                       })}

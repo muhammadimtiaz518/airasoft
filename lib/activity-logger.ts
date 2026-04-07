@@ -14,11 +14,12 @@ export const ACTIVITY_ACTIONS = [
   "USER_CREATED",
   "SETTINGS_CHANGED",
   "USED_MOBILE_ENTRY",
+  "CLOSE_DAY",
 ] as const;
 
 export type ActivityAction = (typeof ACTIVITY_ACTIONS)[number];
 
-export const MODULES = ["POS", "Sales", "Purchase", "Inventory", "Reports", "Settings"] as const;
+export const MODULES = ["POS", "Sales", "Purchase", "Inventory", "Reports", "Settings", "Daily Closing"] as const;
 export type ActivityModule = (typeof MODULES)[number];
 
 export async function logActivity(params: {

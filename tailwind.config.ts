@@ -5,6 +5,8 @@ const config: Config = {
     "./pages/**/*.{js,ts,jsx,tsx,mdx}",
     "./components/**/*.{js,ts,jsx,tsx,mdx}",
     "./app/**/*.{js,ts,jsx,tsx,mdx}",
+    // Prisma SQLite output embeds massive strings; scanning causes RangeError (stack) in postcss/tailwind.
+    "!./app/generated/**",
   ],
   theme: {
     extend: {},

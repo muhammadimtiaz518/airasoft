@@ -4,9 +4,7 @@
  * Balance = previousBalance + debit - credit
  */
 
-import type { PrismaClient } from "@/app/generated/prisma/client";
-
-type Tx = Omit<PrismaClient, "$connect" | "$disconnect" | "$on" | "$transaction" | "$use" | "$extends">;
+type Tx = Omit<typeof import("@/lib/prisma").prisma, "$connect" | "$disconnect" | "$on" | "$transaction" | "$use" | "$extends">;
 
 export type EntityType = "CUSTOMER" | "DEALER" | "SUPPLIER";
 export type ReferenceType = "SALE" | "PURCHASE" | "PAYMENT" | "RETURN" | "EXCHANGE" | "ADJUSTMENT";

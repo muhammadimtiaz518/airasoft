@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireSuperAdmin } from "@/lib/admin-context";
 
+export const dynamic = "force-dynamic";
+
 /** GET - Get admin config (maxShopsPerOwner, etc.) */
 export async function GET(request: NextRequest) {
   try {

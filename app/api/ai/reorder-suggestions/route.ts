@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireShopId } from "@/lib/shop-context";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(request: NextRequest) {
   try {
     const shopId = await requireShopId(request);
@@ -22,14 +24,14 @@ export async function GET(request: NextRequest) {
       },
       _count: { id: true },
     });
-    const salesMap = new Map(salesByVariant.map((s) => [s.variantId, s._count.id]));
+    const salesMap = new Map<number, number>(salesByVariant.map((s) => [s.variantId, s._count.id]));
 
     const stockByVariant = await prisma.inventoryItem.groupBy({
       by: ["variantId"],
       where: { shopId, status: "IN_STOCK" },
       _count: { id: true },
     });
-    const stockMap = new Map(stockByVariant.map((s) => [s.variantId, s._count.id]));
+    const stockMap = new Map<number, number>(stockByVariant.map((s) => [s.variantId, s._count.id]));
 
     const suggestions = variants.map((v) => {
       const unitsSoldLast30Days = salesMap.get(v.id) ?? 0;

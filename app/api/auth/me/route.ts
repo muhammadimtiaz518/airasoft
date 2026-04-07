@@ -1,6 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getPayloadFromRequest, getShopIdFromRequest, CURRENT_SHOP_COOKIE } from "@/lib/auth";
+import {
+  getPayloadFromRequest,
+  getShopIdFromRequest,
+  CURRENT_SHOP_COOKIE,
+} from "@/lib/auth";
+import { resolveStaffFeaturePermissions } from "@/lib/staff-feature-permissions";
+import { getClientIpFromHeaders, isPrivateLanIp, isLocalhostIp } from "@/lib/lan-access";
+import { touchLanSession } from "@/lib/lan-sessions";
+
+export const dynamic = "force-dynamic";
 
 /**
  * GET /api/auth/me
@@ -9,13 +18,22 @@ import { getPayloadFromRequest, getShopIdFromRequest, CURRENT_SHOP_COOKIE } from
  * If the selected shop no longer exists, clears the invalid cookie and returns a valid fallback.
  */
 export async function GET(request: NextRequest) {
+  try {
   const payload = await getPayloadFromRequest(request);
   if (!payload) {
     return NextResponse.json(null);
   }
   const user = await prisma.user.findUnique({
     where: { id: payload.userId },
-    select: { id: true, username: true, name: true, role: true, shopId: true },
+    select: {
+      id: true,
+      username: true,
+      name: true,
+      role: true,
+      shopId: true,
+      isDemo: true,
+      staffFeaturePermissions: true,
+    },
   });
   if (!user) {
     return NextResponse.json(null);
@@ -58,6 +76,26 @@ export async function GET(request: NextRequest) {
     }
   }
 
+  const ip = getClientIpFromHeaders(request.headers);
+  if (isPrivateLanIp(ip) && !isLocalhostIp(ip)) {
+    touchLanSession(user.id, ip);
+  }
+
+  const permissions = await resolveStaffFeaturePermissions(
+    validShopId,
+    user.role,
+    user.staffFeaturePermissions
+  );
+
+  const currentShopRow = await prisma.shop.findUnique({
+    where: { id: validShopId },
+    select: { isDemo: true },
+  });
+
+  const shopIsDemo = currentShopRow?.isDemo === true;
+  const userIsDemo = user.isDemo === true;
+  const inDemoMode = userIsDemo || shopIsDemo;
+
   const res = NextResponse.json({
     id: user.id,
     username: user.username,
@@ -65,6 +103,17 @@ export async function GET(request: NextRequest) {
     role: user.role,
     shopId: user.shopId,
     currentShopId: validShopId,
+    /** Combined demo mode (JWT claim mirrors this at login). */
+    isDemo: inDemoMode,
+    userIsDemo,
+    shopIsDemo,
+    /** Shape aligned with common session.user.isDemo usage */
+    session: {
+      user: { isDemo: userIsDemo },
+      isDemo: inDemoMode,
+    },
+    permissions,
+    permissionsVersion: 1,
   });
 
   if (needsCookieClear) {
@@ -76,6 +125,12 @@ export async function GET(request: NextRequest) {
       path: "/",
     });
   }
-
   return res;
+  } catch (error) {
+    console.error("[GET /api/auth/me]", error);
+    return NextResponse.json(
+      { error: "Failed to load session" },
+      { status: 500 }
+    );
+  }
 }

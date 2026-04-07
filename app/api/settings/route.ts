@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import type { Prisma } from "@/app/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireShopId } from "@/lib/shop-context";
 import { requireOwner } from "@/lib/staff-security";
+import { emitShopDashboardUpdate, emitStaffPermissionRefetch } from "@/lib/socket-io-server";
+
+export const dynamic = "force-dynamic";
 
 const SECTIONS = [
   "general",
@@ -16,9 +18,12 @@ const SECTIONS = [
   "ai",
   "integrations",
   "staffPermissions",
+  "staffUiFeatureControl",
   "staffControls",
+  "approvalSettings",
   "marketing",
   "islamicFinance",
+  "system",
 ] as const;
 
 export type SettingsSection = (typeof SECTIONS)[number];
@@ -27,6 +32,12 @@ const DEFAULTS: Record<SettingsSection, Record<string, unknown>> = {
   general: {
     shopName: "",
     shopLogo: null,
+    /** Hex (e.g. #14b8a6) — staff mobile accents + settings preview */
+    brandThemeColor: "#14b8a6",
+    /** Shown in staff mobile header when set; falls back to shop name */
+    staffAppName: "",
+    /** Multiline receipt footer; overrides invoice.footerMessage on print when non-empty */
+    receiptFooter: "",
     ownerName: "",
     phone: "",
     email: "",
@@ -51,8 +62,15 @@ const DEFAULTS: Record<SettingsSection, Record<string, unknown>> = {
     showShopLogo: true,
     showWarranty: true,
     showImeiOnInvoice: true,
+    showVariant: true,
     footerMessage: "Thank you for shopping with us",
     receiptPaperSize: "80mm",
+    printTermsOnInvoice: true,
+    invoiceTerms: [] as string[],
+    invoice_theme: "classic_invoice",
+    invoice_design_theme: "classic_invoice",
+    invoice_color_theme: "classic_black",
+    invoice_language: "english",
   },
   inventory: {
     lowStockAlert: true,
@@ -144,6 +162,14 @@ const DEFAULTS: Record<SettingsSection, Record<string, unknown>> = {
     allowQRScanPOS: false,
     allowQuickSaleGridAccess: false,
   },
+  /** Main PC: which staff-facing areas appear (OWNER/SHOP_ADMIN always see all). */
+  staffUiFeatureControl: {
+    canSell: true,
+    canViewSales: false,
+    canViewHistory: true,
+    canViewReports: false,
+    canViewCostPrice: false,
+  },
   staffControls: {
     breakMode: false,
     deviceLock: false,
@@ -156,6 +182,10 @@ const DEFAULTS: Record<SettingsSection, Record<string, unknown>> = {
     enableStaffChat: false,
     enablePenaltySystem: false,
   },
+  approvalSettings: {
+    requireDiscountApproval: false,
+    requirePriceEditApproval: false,
+  },
   marketing: {
     enableLuckyDraw: false,
   },
@@ -164,6 +194,18 @@ const DEFAULTS: Record<SettingsSection, Record<string, unknown>> = {
     zakatMonth: "Ramadan",
     zakatDay: 15,
     reminderDaysBefore: 10,
+  },
+  system: {
+    autoUpdate: false,
+    lanStaffAccess: false,
+    lanWifiName: "",
+    /** Master toggles: when false, feature is hidden/disabled shop-wide */
+    enablePosSystem: true,
+    enableDiscountSystem: true,
+    enablePriceVisibility: true,
+    enableStockAudit: true,
+    enableTasks: true,
+    enableExpenseSystem: true,
   },
 };
 
@@ -181,8 +223,8 @@ export async function GET(request: NextRequest) {
         for (const s of SECTIONS) {
           await prisma.systemSettings.upsert({
             where: { shopId_key: { shopId, key: s } },
-            create: { shopId, key: s, value: DEFAULTS[s] as Prisma.InputJsonValue },
-            update: { value: DEFAULTS[s] as Prisma.InputJsonValue },
+            create: { shopId, key: s, value: DEFAULTS[s] as object },
+            update: { value: DEFAULTS[s] as object },
           });
         }
         rows = await prisma.systemSettings.findMany({ where: { shopId } });
@@ -244,7 +286,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const merged = { ...DEFAULTS[section], ...data } as Prisma.InputJsonValue;
+    const merged = { ...DEFAULTS[section], ...data } as object;
 
     await prisma.systemSettings.upsert({
       where: {
@@ -253,6 +295,11 @@ export async function POST(request: NextRequest) {
       create: { shopId, key: section, value: merged },
       update: { value: merged },
     });
+
+    if (section === "staffPermissions" || section === "staffUiFeatureControl") {
+      emitStaffPermissionRefetch(shopId);
+      emitShopDashboardUpdate(shopId, { type: "PERMISSION", data: { shopSettings: true } });
+    }
 
     return NextResponse.json({ ok: true });
   } catch (error) {

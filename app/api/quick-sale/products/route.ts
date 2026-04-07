@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireShopId } from "@/lib/shop-context";
+import { assertStaffUiPermission, staffMayViewCostPrice } from "@/lib/staff-ui-permissions";
+
+export const dynamic = "force-dynamic";
 
 export type QuickSaleProduct = {
   id: string;
@@ -20,6 +23,8 @@ export type QuickSaleProduct = {
 export async function GET(request: NextRequest) {
   try {
     const shopId = await requireShopId(request);
+    const uiSellErr = await assertStaffUiPermission(request, shopId, "canSell");
+    if (uiSellErr) return uiSellErr;
     const { searchParams } = new URL(request.url);
     const q = searchParams.get("q")?.trim().toLowerCase() ?? "";
     const typeFilter = searchParams.get("type") ?? "all"; // all | mobile | used_phone | accessory | tablet
@@ -101,6 +106,13 @@ export async function GET(request: NextRequest) {
 
     // Sort by name
     results.sort((a, b) => a.displayName.localeCompare(b.displayName));
+
+    const mayCost = await staffMayViewCostPrice(request, shopId);
+    if (!mayCost) {
+      for (const r of results) {
+        if ("purchasePrice" in r) delete (r as { purchasePrice?: number }).purchasePrice;
+      }
+    }
 
     return NextResponse.json(results);
   } catch (error) {

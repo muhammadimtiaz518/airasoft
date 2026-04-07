@@ -2,7 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireShopId, requireValidShopId } from "@/lib/shop-context";
 import { getPayloadFromRequest } from "@/lib/auth";
+import { assertStaffFeaturePermission } from "@/lib/staff-feature-permissions";
 import { logActivity } from "@/lib/activity-logger";
+
+export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
   try {
@@ -27,6 +30,8 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const shopId = await requireValidShopId(request);
+    const permErr = await assertStaffFeaturePermission(request, shopId, "customerCreate");
+    if (permErr) return permErr;
     const payload = await getPayloadFromRequest(request);
     const body = await request.json();
     const name = String(body.name ?? "").trim();

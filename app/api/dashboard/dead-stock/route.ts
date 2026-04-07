@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireShopId } from "@/lib/shop-context";
 
+export const dynamic = "force-dynamic";
+
 /**
  * GET /api/dashboard/dead-stock
  * Phones in stock not sold for a long time, with months since last sale.

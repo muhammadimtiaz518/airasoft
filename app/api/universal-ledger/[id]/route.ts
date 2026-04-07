@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { isEntryInLockedPeriod } from "@/lib/accounting-period";
 import { requireShopId } from "@/lib/shop-context";
 
+export const dynamic = "force-dynamic";
+
 type LedgerRow = {
   id: string;
   debit: number;

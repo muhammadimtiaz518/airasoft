@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { requireShopId } from "@/lib/shop-context";
 import { getPayloadFromRequest } from "@/lib/auth";
 
+export const dynamic = "force-dynamic";
+
 const REASONS = ["LOST", "SALE_NOT_RECORDED", "REPAIR", "TRANSFER", "OTHER"] as const;
 
 export async function POST(request: NextRequest) {

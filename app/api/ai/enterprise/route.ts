@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { requireShopId } from "@/lib/shop-context";
 import { runAIBrain } from "@/lib/ai-brain";
 
+export const dynamic = "force-dynamic";
+
 /**
  * AI Enterprise Insights - Level-12 Brain
  * Returns comprehensive AI analysis for dashboard

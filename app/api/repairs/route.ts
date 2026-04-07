@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { requireShopId } from "@/lib/shop-context";
 import { getPayloadFromRequest } from "@/lib/auth";
 
+export const dynamic = "force-dynamic";
+
 const STATUSES = ["RECEIVED", "DIAGNOSING", "WAITING_PARTS", "REPAIRING", "COMPLETED", "DELIVERED"];
 
 export async function GET(request: NextRequest) {

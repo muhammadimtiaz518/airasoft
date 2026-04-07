@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { requireShopId } from "@/lib/shop-context";
 import { createLedgerEntry } from "@/lib/ledger-engine";
 
+export const dynamic = "force-dynamic";
+
 export async function GET() {
   return NextResponse.json(
     { error: "Method not allowed. Use POST to record a payment." },

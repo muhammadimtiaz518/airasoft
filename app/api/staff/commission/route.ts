@@ -5,6 +5,8 @@ import { getPayloadFromRequest } from "@/lib/auth";
 import { isOwner } from "@/lib/staff-security";
 
 // GET /api/staff/commission - list commissions (Owner: all; Staff: own only)
+export const dynamic = "force-dynamic";
+
 export async function GET(request: NextRequest) {
   try {
     const shopId = await requireShopId(request);

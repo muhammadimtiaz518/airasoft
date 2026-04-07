@@ -5,6 +5,8 @@ import { getPayloadFromRequest } from "@/lib/auth";
 import { isOwnerOrManager } from "@/lib/staff-permissions";
 import { getStaffSettings } from "@/lib/staff-settings";
 
+export const dynamic = "force-dynamic";
+
 const MISSING_REASONS = ["LOST", "SOLD_NOT_INVOICED", "DAMAGED", "TRANSFERRED", "DATA_ERROR"] as const;
 
 // POST /api/stock-audit/[id]/items/[itemId]/issues - add IMEI issue (missing phone with reason)

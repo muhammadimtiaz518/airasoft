@@ -4,6 +4,8 @@ import { requireShopId } from "@/lib/shop-context";
 import { isOwnerOrManager } from "@/lib/staff-permissions";
 import { getPayloadFromRequest } from "@/lib/auth";
 
+export const dynamic = "force-dynamic";
+
 type StaffInsight = {
   type: "TOP_PROFIT" | "LOW_PERFORMANCE" | "INACTIVE" | "SALES_DROP" | "HIGH_RISK";
   severity: "info" | "warning" | "critical";

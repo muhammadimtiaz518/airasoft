@@ -61,12 +61,20 @@ export function Summary({
         <div>
           <label className="block text-xs text-slate-600 mb-0.5">Discount</label>
           <input
-            type="number"
-            step="0.01"
-            min="0"
-            value={discount || ""}
-            onChange={(e) => onDiscountChange(parseFloat(e.target.value) || 0)}
-            className="w-full px-2 py-1 text-sm rounded border border-slate-200"
+            type="text"
+            inputMode="decimal"
+            autoComplete="off"
+            value={discount === 0 ? "" : discount}
+            onChange={(e) => {
+              const v = e.target.value;
+              if (v === "") {
+                onDiscountChange(0);
+                return;
+              }
+              const n = parseFloat(v);
+              if (!Number.isNaN(n)) onDiscountChange(Math.max(0, n));
+            }}
+            className="w-full px-2 py-1 text-sm rounded border border-slate-200 tabular-nums"
           />
         </div>
         {exchangeValue > 0 && (

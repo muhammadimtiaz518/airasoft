@@ -1,0 +1,7 @@
+{
+  "DATABASE_URL": "postgresql://user:password@localhost:5432/airasoft",
+  "JWT_SECRET": "your-secret-key-change-in-production",
+  "APP_MODE": "cloud",
+  "CLOUD_API_URL": "https://your-cloud-url.com",
+  "NEXT_PUBLIC_CLOUD_API_URL": "https://your-cloud-url.com"
+}

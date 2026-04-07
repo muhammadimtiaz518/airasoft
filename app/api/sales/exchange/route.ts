@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAccountIdByCode, COA_CODES } from "@/lib/accounting";
 import { requireShopId } from "@/lib/shop-context";
+import { getPayloadFromRequest } from "@/lib/auth";
+import { isDayClosed, canUnlockClosedDay } from "@/lib/daily-closing";
+
+export const dynamic = "force-dynamic";
 
 const IMEI_REGEX = /^[0-9]{15}$/;
 
@@ -36,6 +40,13 @@ export async function POST(request: NextRequest) {
 
       if (!line || line.sale.shopId !== shopId) {
         throw new Error("Sale line not found");
+      }
+      const saleDate = new Date(line.sale.date);
+      saleDate.setHours(0, 0, 0, 0);
+      const closed = await isDayClosed(shopId, saleDate);
+      const payload = await getPayloadFromRequest(request);
+      if (closed && !(payload && canUnlockClosedDay(payload.role))) {
+        throw new Error("DAY_CLOSED");
       }
       if (line.isReturned) {
         throw new Error("This line has already been returned");
@@ -150,6 +161,12 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(result);
   } catch (error) {
+    if (error instanceof Error && error.message === "DAY_CLOSED") {
+      return NextResponse.json(
+        { error: "This day is closed. Only admin can edit invoices for closed days." },
+        { status: 403 }
+      );
+    }
     console.error("[Sales Exchange POST]", error);
     const msg = error instanceof Error ? error.message : "Failed to process exchange";
     return NextResponse.json({ error: msg }, { status: 500 });

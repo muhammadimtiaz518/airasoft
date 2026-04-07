@@ -3,7 +3,6 @@
  * Analyzes sales, inventory, profit, and dealer patterns for smart business intelligence.
  */
 
-import type { PrismaClient } from "@/app/generated/prisma/client";
 
 const LOW_STOCK_THRESHOLD = 3;
 const DAYS_ANALYSIS = 30;
@@ -78,7 +77,7 @@ export type AIInsightsResult = {
 };
 
 export async function computeAIInsights(
-  prisma: PrismaClient,
+  prisma: typeof import("@/lib/prisma").prisma,
   shopId: number,
   options?: { minStockLevel?: number; daysAnalysis?: number }
 ): Promise<AIInsightsResult> {
@@ -134,9 +133,10 @@ export async function computeAIInsights(
     }),
   ]);
 
-  const salesMap = new Map(salesByVariant.map((s) => [s.variantId, s]));
-  const stockMap = new Map(stockByVariant.map((s) => [s.variantId, s._count.id]));
-  const profitFromInventory = new Map(
+  type SalesByVariantItem = (typeof salesByVariant)[number];
+  const salesMap = new Map<number, SalesByVariantItem>(salesByVariant.map((s) => [s.variantId, s]));
+  const stockMap = new Map<number, number>(stockByVariant.map((s) => [s.variantId, s._count.id]));
+  const profitFromInventory = new Map<number, number>(
     inventoryWithProfit.map((p) => [p.variantId, p._sum.profit ?? 0])
   );
   const profitMap = new Map<number, number>();

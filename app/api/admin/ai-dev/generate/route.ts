@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireSuperAdmin } from "@/lib/admin-context";
 
+export const dynamic = "force-dynamic";
+
 /**
  * POST /api/admin/ai-dev/generate
  * Accepts a prompt and returns simulated "generated" feature (placeholder).

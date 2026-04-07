@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireShopId } from "@/lib/shop-context";
 
+export const dynamic = "force-dynamic";
+
 const LOW_STOCK_THRESHOLD = 3;
 
 export async function GET(request: NextRequest) {
@@ -39,7 +41,8 @@ export async function GET(request: NextRequest) {
 
     const lowStock = Array.from(byVariant.values())
       .filter((v) => v.stock < LOW_STOCK_THRESHOLD)
-      .sort((a, b) => a.stock - b.stock);
+      .sort((a, b) => a.stock - b.stock)
+      .map((v) => ({ ...v, minThreshold: LOW_STOCK_THRESHOLD }));
 
     return NextResponse.json(lowStock);
   } catch (error) {

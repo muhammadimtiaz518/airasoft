@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireShopId, requireValidShopId } from "@/lib/shop-context";
 
+export const dynamic = "force-dynamic";
+
 const DEFAULT_ACCESSORY_CATEGORIES = ["Charger", "Cable", "Handsfree", "Power Bank", "Mobile Cover", "Screen Guard", "Case", "Other"];
 
 /**

@@ -4,6 +4,8 @@ import { requireShopId } from "@/lib/shop-context";
 import { isOwnerOrManager } from "@/lib/staff-permissions";
 import { getPayloadFromRequest } from "@/lib/auth";
 
+export const dynamic = "force-dynamic";
+
 /**
  * GET /api/backup/download
  * Returns backup as downloadable JSON file. Filename: airasoft-backup-[date].json

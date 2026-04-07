@@ -1,11 +1,10 @@
 import "dotenv/config";
 import bcrypt from "bcryptjs";
-import { PrismaClient } from "../app/generated/prisma/client";
+import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) throw new Error("DATABASE_URL is required");
-
 const adapter = new PrismaPg({ connectionString });
 const prisma = new PrismaClient({ adapter });
 
@@ -45,29 +44,90 @@ async function main() {
     console.log("Created admin user: admin / admin123");
   }
 
-  // Default shop for demo
-  let shop = await prisma.shop.findFirst({ where: { name: "Default Shop" } });
+  // Demo shop (DEMO001, isDemo) — sign in via POST /api/shop/login: Shop ID DEMO001 or username demo + password
+  let shop = await prisma.shop.findFirst({
+    where: { OR: [{ name: "DEMO001" }, { name: "Demo Shop" }] },
+  });
   if (!shop) {
     shop = await prisma.shop.create({
-      data: { name: "Default Shop", city: null, isActive: true },
+      data: {
+        name: "DEMO001",
+        city: null,
+        isActive: true,
+        isDemo: true,
+        subscriptionEndDate: null,
+        subscriptionStatus: "ACTIVE",
+      },
     });
-    console.log("Created shop:", shop.name);
+    console.log("Created demo shop:", shop.name);
+  } else if (shop.name === "Demo Shop") {
+    shop = await prisma.shop.update({
+      where: { id: shop.id },
+      data: {
+        name: "DEMO001",
+        isDemo: true,
+        subscriptionEndDate: null,
+        subscriptionStatus: "ACTIVE",
+      },
+    });
+    console.log("Renamed demo shop to:", shop.name);
   }
 
-  let demoUser = await prisma.user.findFirst({ where: { username: "demo", shopId: shop.id } });
+  shop = await prisma.shop.update({
+    where: { id: shop.id },
+    data: {
+      isDemo: true,
+      subscriptionEndDate: null,
+      subscriptionStatus: "ACTIVE",
+    },
+  });
+
+  const demoLicenseKey = "AIR-DEMO-LIFETIME-DEMO001";
+  await prisma.license.upsert({
+    where: { licenseKey: demoLicenseKey },
+    create: {
+      licenseKey: demoLicenseKey,
+      shopId: shop.id,
+      status: "ACTIVE",
+      activated: true,
+      expiryDate: null,
+      activationDate: new Date(),
+    },
+    update: {
+      shopId: shop.id,
+      status: "ACTIVE",
+      activated: true,
+      expiryDate: null,
+    },
+  });
+  console.log("Demo license (LIFETIME) ensured for DEMO001");
+
+  const demoPasswordPlain = "demo123";
+  const demoPasswordHash = await bcrypt.hash(demoPasswordPlain, 10);
+  let demoUser = await prisma.user.findUnique({ where: { username: "demo" } });
   if (!demoUser) {
-    const hashedPassword = await bcrypt.hash("admin123", 10);
     demoUser = await prisma.user.create({
       data: {
         username: "demo",
-        password: hashedPassword,
+        password: demoPasswordHash,
         role: "OWNER",
         shopId: shop.id,
+        isDemo: true,
       },
     });
-    console.log("Created demo admin: demo / admin123");
+    console.log("Created demo user: demo / demo123 (isDemo shop DEMO001)");
+  } else {
+    await prisma.user.update({
+      where: { id: demoUser.id },
+      data: {
+        password: demoPasswordHash,
+        shopId: shop.id,
+        role: "OWNER",
+        isDemo: true,
+      },
+    });
+    console.log("Updated demo user: demo / demo123 (isDemo)");
   }
-  // Set shop owner if not set
   if (!shop.ownerId && demoUser) {
     await prisma.shop.update({
       where: { id: shop.id },
@@ -75,13 +135,25 @@ async function main() {
     });
   }
 
+  // Brand and category for products
+  let brand = await prisma.brand.findFirst({ where: { shopId: shop.id } });
+  if (!brand) {
+    brand = await prisma.brand.create({ data: { shopId: shop.id, name: "Demo Brand" } });
+    console.log("Created demo brand");
+  }
+  let category = await prisma.category.findFirst({ where: { shopId: shop.id } });
+  if (!category) {
+    category = await prisma.category.create({ data: { shopId: shop.id, name: "Phones" } });
+    console.log("Created demo category");
+  }
+
   const supplierCount = await prisma.supplier.count({ where: { shopId: shop.id } });
   if (supplierCount === 0) {
     await prisma.supplier.createMany({
       data: [
-        { id: "1", shopId: shop.id, name: "ABC Traders" },
-        { id: "2", shopId: shop.id, name: "Mobile World" },
-        { id: "3", shopId: shop.id, name: "Tech Distributors" },
+        { id: "seed-1", shopId: shop.id, name: "ABC Traders" },
+        { id: "seed-2", shopId: shop.id, name: "Mobile World" },
+        { id: "seed-3", shopId: shop.id, name: "Tech Distributors" },
       ],
     });
     console.log("Seeded suppliers");
@@ -108,35 +180,32 @@ async function main() {
   }
   console.log("Seeded chart of accounts");
 
-  // Exchange Resale product (for reselling exchanged phones)
-  const exchangeBrand = await prisma.brand.findFirst({ where: { shopId: shop.id } });
-  const exchangeCategory = await prisma.category.findFirst({ where: { shopId: shop.id } });
-  if (exchangeBrand && exchangeCategory) {
-    const exchangeProduct = await prisma.product.findFirst({
-      where: { shopId: shop.id, name: "Exchange Resale" },
-      include: { variants: true },
+  const exchangeProduct = await prisma.product.findFirst({
+    where: { shopId: shop.id, name: "Exchange Resale" },
+    include: { variants: true },
+  });
+  if (!exchangeProduct && brand && category) {
+    const prod = await prisma.product.create({
+      data: {
+        shopId: shop.id,
+        name: "Exchange Resale",
+        brandId: brand.id,
+        categoryId: category.id,
+        trackIMEI: false,
+      },
     });
-    if (!exchangeProduct) {
-      const prod = await prisma.product.create({
-        data: {
-          shopId: shop.id,
-          name: "Exchange Resale",
-          brandId: exchangeBrand.id,
-          categoryId: exchangeCategory.id,
-          trackIMEI: false,
-        },
-      });
-      await prisma.productVariant.create({
-        data: {
-          productId: prod.id,
-          sku: "EX-RESALE",
-          defaultPurchasePrice: 0,
-          defaultSalePrice: 0,
-        },
-      });
-      console.log("Created Exchange Resale product");
-    }
+    await prisma.productVariant.create({
+      data: {
+        productId: prod.id,
+        sku: "EX-RESALE",
+        defaultPurchasePrice: 0,
+        defaultSalePrice: 0,
+      },
+    });
+    console.log("Created Exchange Resale product");
   }
+
+  console.log("Seed completed.");
 }
 
 main()

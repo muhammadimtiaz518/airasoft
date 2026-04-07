@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { requireShopId } from "@/lib/shop-context";
 
 // GET /api/reports/cash-flow?from=YYYY-MM-DD&to=YYYY-MM-DD
+export const dynamic = "force-dynamic";
+
 export async function GET(req: NextRequest) {
   try {
     const shopId = await requireShopId(req);

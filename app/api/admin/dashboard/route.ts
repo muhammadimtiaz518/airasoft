@@ -2,9 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireSuperAdmin } from "@/lib/admin-context";
 
+export const dynamic = "force-dynamic";
+
 /**
  * GET /api/admin/dashboard
- * Global admin dashboard: total shops, sales, users, subscriptions
+ * System admin dashboard: licensing, shop/user controls, monitoring, security.
  */
 export async function GET(request: NextRequest) {
   try {
@@ -14,17 +16,27 @@ export async function GET(request: NextRequest) {
       totalShops,
       activeShops,
       totalUsers,
-      totalSales,
+      blockedUsers,
       totalSubscriptions,
       activeSubscriptions,
+      expiredSubscriptions,
+      activeLicenses,
+      expiredLicenses,
+      logsLast24h,
       plans,
     ] = await Promise.all([
       prisma.shop.count(),
       prisma.shop.count({ where: { isActive: true } }),
       prisma.user.count(),
-      prisma.sale.aggregate({ _sum: { totalAmount: true } }),
+      prisma.user.count({ where: { status: "INACTIVE" } }),
       prisma.subscription.count(),
       prisma.subscription.count({ where: { status: "ACTIVE" } }),
+      prisma.subscription.count({ where: { status: "EXPIRED" } }),
+      prisma.license.count({ where: { status: "ACTIVE" } }),
+      prisma.license.count({ where: { status: "EXPIRED" } }),
+      prisma.activityLog.count({
+        where: { createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) } },
+      }),
       prisma.subscriptionPlan.findMany({ orderBy: { id: "asc" } }),
     ]);
 
@@ -38,9 +50,14 @@ export async function GET(request: NextRequest) {
       totalShops,
       activeShops,
       totalUsers,
-      totalSales: totalSales._sum.totalAmount ?? 0,
+      blockedUsers,
       totalSubscriptions,
       activeSubscriptions,
+      expiredSubscriptions,
+      activeLicenses,
+      expiredLicenses,
+      onlineShops: activeShops,
+      logsLast24h,
       plans,
       systemHealth,
     });

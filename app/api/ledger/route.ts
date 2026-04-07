@@ -4,6 +4,8 @@ import { requireShopId } from "@/lib/shop-context";
 import { createLedgerEntry } from "@/lib/ledger-engine";
 
 // GET /api/ledger?supplierId=xxx | ?partyType=SUPPLIER&partyId=xxx | ?partyType=CUSTOMER&partyId=xxx | ?partyType=DEALER&partyId=xxx
+export const dynamic = "force-dynamic";
+
 export async function GET(request: NextRequest) {
   try {
     const shopId = await requireShopId(request);

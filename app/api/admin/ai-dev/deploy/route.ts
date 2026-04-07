@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireSuperAdmin } from "@/lib/admin-context";
 
+export const dynamic = "force-dynamic";
+
 /**
  * POST /api/admin/ai-dev/deploy
  * Admin approves deployment of an AI-generated feature. Safety: no direct deploy by AI.

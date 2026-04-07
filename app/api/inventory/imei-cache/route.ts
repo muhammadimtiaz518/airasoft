@@ -5,6 +5,8 @@ import { getStaffSettings } from "@/lib/staff-settings";
 import { getPayloadFromRequest } from "@/lib/auth";
 import { isOwner } from "@/lib/staff-security";
 
+export const dynamic = "force-dynamic";
+
 /**
  * Preload IMEI cache for offline POS.
  * Returns recent in-stock items for fast local lookup.

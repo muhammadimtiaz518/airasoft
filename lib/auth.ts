@@ -12,15 +12,29 @@ export type TokenPayload = {
   username: string;
   role: string;
   exp: number;
+  /** True when user or shop is the demo showcase (destructive API routes should check this + shop.isDemo). */
+  isDemo?: boolean;
 };
 
+/** Session "demo mode": demo user account and/or demo tenant shop. */
+export function computeSessionIsDemo(
+  user: { isDemo?: boolean | null },
+  shop?: { isDemo?: boolean | null } | null
+): boolean {
+  return user.isDemo === true || shop?.isDemo === true;
+}
+
 export async function createToken(payload: Omit<TokenPayload, "exp">): Promise<string> {
-  const token = await new SignJWT({
+  const body: Record<string, unknown> = {
     userId: payload.userId,
     shopId: payload.shopId,
     username: payload.username,
     role: payload.role,
-  })
+  };
+  if (payload.isDemo === true) {
+    body.isDemo = true;
+  }
+  const token = await new SignJWT(body)
     .setProtectedHeader({ alg: "HS256" })
     .setExpirationTime("24h")
     .setIssuedAt()
@@ -37,6 +51,7 @@ export async function verifyToken(token: string): Promise<TokenPayload | null> {
       username: (payload.username as string) ?? "",
       role: (payload.role as string) ?? "USER",
       exp: payload.exp as number,
+      isDemo: payload.isDemo === true,
     };
   } catch {
     return null;
@@ -46,20 +61,10 @@ export async function verifyToken(token: string): Promise<TokenPayload | null> {
 type RequestWithCookies = Request & { cookies?: { get: (name: string) => { value?: string } | undefined } };
 
 export async function getTokenFromRequest(request: Request): Promise<string | null> {
-  // NextRequest.cookies is the most reliable for API routes
   const req = request as RequestWithCookies;
   if (typeof req.cookies?.get === "function") {
     const token = req.cookies.get(TOKEN_NAME)?.value;
     if (token) return token;
-  }
-  const authHeader = request.headers.get("authorization");
-  if (authHeader?.startsWith("Bearer ")) {
-    return authHeader.slice(7);
-  }
-  const cookieHeader = request.headers.get("cookie");
-  if (cookieHeader) {
-    const match = cookieHeader.match(new RegExp(`${TOKEN_NAME}=([^;]+)`));
-    if (match) return match[1];
   }
   return null;
 }
@@ -78,9 +83,7 @@ export async function getShopIdFromRequest(request: Request): Promise<number | n
   const override = shopIdHeader || cookieVal;
   const overrideId = override ? parseInt(override, 10) : NaN;
 
-  const canSwitch = ["OWNER", "SUPER_ADMIN", "SHOP_ADMIN"].includes(payload.role);
-  if (canSwitch && !isNaN(overrideId) && overrideId > 0) {
-    if (payload.role === "SUPER_ADMIN" || payload.role === "SHOP_ADMIN") return overrideId;
+  if (["OWNER", "SHOP_ADMIN"].includes(payload.role) && !isNaN(overrideId) && overrideId > 0) {
     return overrideId;
   }
 

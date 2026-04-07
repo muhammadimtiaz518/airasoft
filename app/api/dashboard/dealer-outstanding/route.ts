@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireShopId } from "@/lib/shop-context";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(request: NextRequest) {
   try {
     const shopId = await requireShopId(request);
@@ -19,7 +21,8 @@ export async function GET(request: NextRequest) {
       _sum: { debit: true, credit: true },
     });
 
-    const aggMap = new Map(
+    type AggValue = { totalDebit: number; totalCredit: number };
+    const aggMap = new Map<number, AggValue>(
       aggregates.map((a) => [
         a.dealerId,
         { totalDebit: a._sum.debit ?? 0, totalCredit: a._sum.credit ?? 0 },

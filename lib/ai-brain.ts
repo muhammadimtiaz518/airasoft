@@ -3,7 +3,6 @@
  * Analyzes ERP data and performs automated business operations.
  */
 
-import type { PrismaClient } from "@/app/generated/prisma/client";
 
 const LOW_STOCK_THRESHOLD = 3;
 const CRITICAL_STOCK_THRESHOLD = 1;
@@ -70,7 +69,7 @@ export type AIBrainResult = {
 };
 
 export async function runAIBrain(
-  prisma: PrismaClient,
+  prisma: typeof import("@/lib/prisma").prisma,
   shopId: number
 ): Promise<AIBrainResult> {
   const alerts: AIAlert[] = [];
@@ -144,10 +143,10 @@ export async function runAIBrain(
     }),
   ]);
 
-  const salesMap = new Map(salesByVariant.map((s) => [s.variantId, s._count.id]));
-  const stockMap = new Map(stockByVariant.map((s) => [s.variantId, s._count.id]));
-  const sales7Map = new Map(salesLast7Days.map((s) => [s.variantId, s._count.id]));
-  const profitMap = new Map(profitData.map((p) => [p.variantId, p._sum.profit ?? 0]));
+  const salesMap = new Map<number, number>(salesByVariant.map((s) => [s.variantId, s._count.id]));
+  const stockMap = new Map<number, number>(stockByVariant.map((s) => [s.variantId, s._count.id]));
+  const sales7Map = new Map<number, number>(salesLast7Days.map((s) => [s.variantId, s._count.id]));
+  const profitMap = new Map<number, number>(profitData.map((p) => [p.variantId, p._sum.profit ?? 0]));
 
   const lastPaymentByDealer = await prisma.dealerLedger.findMany({
     where: { shopId, referenceType: "PAYMENT" },

@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireSuperAdmin } from "@/lib/admin-context";
 import { getShopFeatureMap } from "@/lib/shop-features";
+import { emitShopDashboardUpdate } from "@/lib/socket-io-server";
+
+export const dynamic = "force-dynamic";
 
 /**
  * GET /api/admin/features
@@ -85,6 +88,7 @@ export async function PATCH(request: NextRequest) {
     }
 
     const updated = await getShopFeatureMap(sid);
+    emitShopDashboardUpdate(sid, { type: "PERMISSION", data: { features: updated } });
     return NextResponse.json(updated);
   } catch (error) {
     const msg = error instanceof Error ? error.message : "Unauthorized";

@@ -5,10 +5,16 @@ import { requireShopId } from "@/lib/shop-context";
 import { isOwnerOrManager } from "@/lib/staff-permissions";
 import { getPayloadFromRequest } from "@/lib/auth";
 
+export const dynamic = "force-dynamic";
+
 const BACKUPS_DIR = path.join(process.cwd(), "backups");
 
 function safeFilename(name: string): boolean {
-  return name.endsWith(".json") && !name.includes("..") && !name.includes("/") && !name.includes("\\");
+  if (name.includes("..") || name.includes("/") || name.includes("\\")) return false;
+  return (
+    (name.endsWith(".json") && name.startsWith("airasoft-backup")) ||
+    (name.endsWith(".db") && (name.startsWith("backup-") || name.startsWith("pre-restore-backup-")))
+  );
 }
 
 /**
@@ -29,11 +35,12 @@ export async function GET(request: NextRequest) {
     }
 
     const filepath = path.join(BACKUPS_DIR, name);
-    const content = await fs.readFile(filepath, "utf-8");
+    const isDb = name.endsWith(".db");
+    const content = await fs.readFile(filepath, isDb ? undefined : "utf-8");
 
-    return new NextResponse(content, {
+    return new NextResponse(content as BodyInit, {
       headers: {
-        "Content-Type": "application/json",
+        "Content-Type": isDb ? "application/x-sqlite3" : "application/json",
         "Content-Disposition": `attachment; filename="${name}"`,
       },
     });
@@ -63,6 +70,10 @@ export async function DELETE(request: NextRequest) {
     if (!payload || !isOwnerOrManager(payload.role)) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
+
+    const { blockIfDemoWrites } = await import("@/lib/demo-shop-restrictions");
+    const demoBlock = await blockIfDemoWrites(shopId, payload);
+    if (demoBlock) return demoBlock;
 
     const name = request.nextUrl.searchParams.get("name");
     if (!name || !safeFilename(name)) {

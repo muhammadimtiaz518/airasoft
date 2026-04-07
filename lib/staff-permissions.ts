@@ -20,11 +20,11 @@ export function hasPermission(role: string, module: Module): boolean {
   if (STAFF_ROLES.includes(r)) {
     return ROLE_PERMISSIONS[r][module] ?? false;
   }
-  // SUPER_ADMIN, SHOP_ADMIN have full access
-  if (role === "SUPER_ADMIN" || role === "SHOP_ADMIN") return true;
+  if (role === "SHOP_ADMIN") return true;
   return false;
 }
 
+/** Shop owner / manager for staff, inventory, backups, etc. — excludes platform SUPER_ADMIN. */
 export function isOwnerOrManager(role: string): boolean {
-  return role === "OWNER" || role === "MANAGER" || role === "SUPER_ADMIN" || role === "SHOP_ADMIN";
+  return role === "OWNER" || role === "MANAGER" || role === "SHOP_ADMIN";
 }

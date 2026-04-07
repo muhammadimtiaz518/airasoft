@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { requireShopId, requireValidShopId } from "@/lib/shop-context";
 import { api500 } from "@/lib/api-errors";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(request: NextRequest) {
   try {
     const shopId = await requireShopId(request);
@@ -22,7 +24,7 @@ export async function GET(request: NextRequest) {
     });
 
     if (lowStock) {
-      products = products.filter((p) => p.stockQuantity <= p.lowStockAlert);
+      products = products.filter((p: { stockQuantity: number; lowStockAlert: number }) => p.stockQuantity <= p.lowStockAlert);
     }
 
     return NextResponse.json(products);

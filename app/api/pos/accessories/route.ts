@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireShopId } from "@/lib/shop-context";
+import { assertStaffUiPermission, staffMayViewCostPrice } from "@/lib/staff-ui-permissions";
+
+export const dynamic = "force-dynamic";
 
 /**
  * GET /api/pos/accessories?brand=Apple
@@ -9,6 +12,8 @@ import { requireShopId } from "@/lib/shop-context";
 export async function GET(request: NextRequest) {
   try {
     const shopId = await requireShopId(request);
+    const uiSellErr = await assertStaffUiPermission(request, shopId, "canSell");
+    if (uiSellErr) return uiSellErr;
     const { searchParams } = new URL(request.url);
     const brand = searchParams.get("brand")?.trim() || null;
 
@@ -48,11 +53,12 @@ export async function GET(request: NextRequest) {
           })
         : [];
 
+    const mayCost = await staffMayViewCostPrice(request, shopId);
     const productList = products.map((p) => ({
       id: p.id,
       name: p.name,
       salePrice: p.salePrice,
-      purchasePrice: p.purchasePrice ?? 0,
+      ...(mayCost ? { purchasePrice: p.purchasePrice ?? 0 } : {}),
       stockQuantity: p.stockQuantity,
     }));
 
@@ -72,7 +78,7 @@ export async function GET(request: NextRequest) {
       id: p.id,
       name: p.name,
       salePrice: p.salePrice,
-      purchasePrice: p.purchasePrice ?? 0,
+      ...(mayCost ? { purchasePrice: p.purchasePrice ?? 0 } : {}),
       stockQuantity: p.stockQuantity,
     }));
 
